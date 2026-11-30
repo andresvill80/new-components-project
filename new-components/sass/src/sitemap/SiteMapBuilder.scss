@@ -1,0 +1,20 @@
+// Styles of NC.sitemap.SiteMapBuilder. Almost everything is the framework's tree, form and toolbar;
+// these are the few things that are ours.
+//
+//   .nc-sm-hidden   the note next to a page that is not in the sitemap (in the tree)
+//   .nc-sm-status   the message under the tree (the limit of the depth, a slug that was changed)
+
+.nc-sm-hidden {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: $nc-radius;
+    background: $nc-sitemap-hidden-background;
+    color: $nc-sitemap-hidden-color;
+    font-size: 11px;
+    font-style: normal;
+}
+
+.nc-sm-status {
+    color: $nc-sitemap-status-color;
+}

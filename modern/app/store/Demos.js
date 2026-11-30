@@ -22,7 +22,7 @@ Ext.define('MyApp.store.Demos', {
         { slug: 'timeline', title: 'Timeline', phase: '07', viewXtype: 'demo-timeline' },
         { slug: 'dual-list', title: 'Dual List Selector', phase: '08', viewXtype: 'demo-duallist' },
         { slug: 'file-drop-zone', title: 'File Drop Zone', phase: '09', viewXtype: 'demo-filedrop' },
-        { slug: 'sitemap-builder', title: 'Site Map Builder', phase: '10', viewXtype: '' },
+        { slug: 'sitemap-builder', title: 'Site Map Builder', phase: '10', viewXtype: 'demo-sitemap' },
         { slug: 'kanban', title: 'Kanban Board', phase: '11', viewXtype: '' },
         { slug: 'scheduling-core', title: 'Scheduling core', phase: '12', viewXtype: '' },
         { slug: 'pert-chart', title: 'PERT Chart', phase: '13', viewXtype: '' },

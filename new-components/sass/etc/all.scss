@@ -235,6 +235,15 @@ $nc-filedrop-bar-background: #e3e6ea !default;
 // Size of the preview (or the icon) of a file.
 $nc-filedrop-preview-size: 40px !default;
 
+// ---------------------------------------------------------------------------
+// Site map builder
+// ---------------------------------------------------------------------------
+
+// The note next to a page that is not in the sitemap, and the message under the tree.
+$nc-sitemap-hidden-color: #5f6368 !default;
+$nc-sitemap-hidden-background: #eceff1 !default;
+$nc-sitemap-status-color: #8a4b00 !default;
+
 // An item under the pointer or selected, the focus ring, the line where a drag would drop, and the
 // message of the limit.
 $nc-duallist-hover-background: #f1f3f4 !default;
