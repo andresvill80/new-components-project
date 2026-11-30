@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.0
+- Site Map Builder: `nc-sitemapbuilder`, a tree of pages with a properties form and a toolbar: add, rename, delete, move, indent and outdent (buttons, keys and drag and drop), slugs that follow titles and stay unique per level, addresses that follow slugs and position, a depth limit, validation, JSON import and export (lossless) and sitemaps.org XML export, for Classic and Modern. `NC.sitemap.PageNode` and `NC.sitemap.SiteMapUtil` hold the model and the shared logic.
+
 ## 0.10.0
 - File Drop Zone: `nc-filedropzone`, an area to drop or pick files with validation (type, size, count), a list with previews and progress, concurrent uploads with `Ext.Ajax` and `FormData`, retry, cancel, and a pluggable `uploader`, for Classic and Modern. `NC.filedrop.UploadQueue` and `NC.filedrop.FileModel` hold the shared logic.
 
