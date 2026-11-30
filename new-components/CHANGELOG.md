@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.0
+- Tree Picker Field: `nc-treepicker`, a field whose picker is a tree, with single or multiple (checkbox) selection, search, path text, lazy trees and `cascadeCheck`, for Classic and Modern. `NC.treepicker.TreePickerUtil` holds the shared path, value and search helpers.
+
 ## 0.6.0
 - Date Range Field: `nc-daterangefield` (type or pick a range, presets, min / max, `maxSpan`, one or two submit parameters) and `nc-rangecalendar` (months side by side with keyboard navigation and range preview), for Classic and Modern. `NC.daterange.DateRangeUtil` holds the shared month matrix, range checks, parsing and presets.
 

@@ -1,0 +1,15 @@
+// Styles of NC.treepicker.TreePicker. Shared by both toolkits; the tree itself is the framework's.
+//
+//   .nc-treepicker-panel     the picker (the tree panel in Classic, the floated panel in Modern)
+//   .nc-tp-mark              the part of a node text that the search found
+
+.nc-treepicker-panel {
+    background: $nc-treepicker-background;
+}
+
+.nc-tp-mark {
+    padding: 0;
+    background: $nc-treepicker-mark-background;
+    color: $nc-treepicker-mark-color;
+    border-radius: 2px;
+}

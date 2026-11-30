@@ -153,3 +153,14 @@ $nc-daterange-hover-background: #f1f3f4 !default;
 // Line between the presets and the months, and the focus ring.
 $nc-daterange-border-color: #c8ccd0 !default;
 $nc-daterange-focus-color: #1565c0 !default;
+
+// ---------------------------------------------------------------------------
+// Tree picker
+// ---------------------------------------------------------------------------
+
+// Background of the picker.
+$nc-treepicker-background: #fff !default;
+
+// The part of a node text that the search found.
+$nc-treepicker-mark-background: #ffe082 !default;
+$nc-treepicker-mark-color: #202124 !default;
