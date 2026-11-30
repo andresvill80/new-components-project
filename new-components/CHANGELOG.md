@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.0
+- File Drop Zone: `nc-filedropzone`, an area to drop or pick files with validation (type, size, count), a list with previews and progress, concurrent uploads with `Ext.Ajax` and `FormData`, retry, cancel, and a pluggable `uploader`, for Classic and Modern. `NC.filedrop.UploadQueue` and `NC.filedrop.FileModel` hold the shared logic.
+
 ## 0.9.0
 - Dual List Selector: `nc-duallist`, a form field with an available and a selected list, move buttons, search, reorder, a selection limit, locked items, drag and drop and a full keyboard path, for Classic and Modern. `NC.duallist.SelectionManager` holds the shared add, remove, reorder and drop logic.
 

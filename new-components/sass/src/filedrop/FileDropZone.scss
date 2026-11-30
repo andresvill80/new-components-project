@@ -1,0 +1,288 @@
+// Styles of NC.filedrop.FileDropZone. Shared by both toolkits: they render the same markup.
+//
+//   .nc-filedropzone                    root (.nc-fd-over while files are dragged over it,
+//                                       .nc-fd-disabled)
+//     .nc-fd-drop                       the area (the Tab stop)
+//       .nc-fd-icon, .nc-fd-text (.nc-fd-browse), .nc-fd-hint, input.nc-fd-input (hidden)
+//     ul.nc-fd-list
+//       li.nc-fd-file                   + nc-fd-status-<queued | uploading | success | failure | rejected>
+//         .nc-fd-preview, .nc-fd-info (.nc-fd-name, .nc-fd-meta, .nc-fd-bar > .nc-fd-fill),
+//         .nc-fd-actions (button.nc-fd-btn)
+//     .nc-fd-live                       a message for screen readers
+
+.nc-filedropzone {
+    display: block;
+    box-sizing: border-box;
+    color: $nc-filedrop-color;
+}
+
+.nc-fd-drop {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 120px;
+    padding: 20px;
+    border: 2px dashed $nc-filedrop-border-color;
+    border-radius: $nc-radius * 2;
+    background: $nc-filedrop-background;
+    text-align: center;
+    cursor: pointer;
+
+    &:hover {
+        border-color: $nc-filedrop-accent-color;
+    }
+
+    &:focus {
+        outline: 2px solid $nc-filedrop-accent-color;
+        outline-offset: 2px;
+    }
+}
+
+// While files are dragged over the zone.
+.nc-fd-over .nc-fd-drop {
+    border-color: $nc-filedrop-accent-color;
+    background: $nc-filedrop-over-background;
+}
+
+// An arrow that points up, drawn with a border and a bar.
+.nc-fd-icon {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    margin-bottom: 8px;
+
+    &:before {
+        content: '';
+        position: absolute;
+        top: 5px;
+        left: 9px;
+        box-sizing: border-box;
+        width: 10px;
+        height: 10px;
+        border: solid $nc-filedrop-accent-color;
+        border-width: 2px 0 0 2px;
+        transform: rotate(45deg);
+    }
+
+    &:after {
+        content: '';
+        position: absolute;
+        top: 7px;
+        left: 13px;
+        width: 2px;
+        height: 16px;
+        background: $nc-filedrop-accent-color;
+    }
+}
+
+.nc-fd-text {
+    font-weight: 600;
+}
+
+.nc-fd-browse {
+    color: $nc-filedrop-accent-color;
+    text-decoration: underline;
+}
+
+.nc-fd-hint {
+    margin-top: 6px;
+    color: $nc-filedrop-muted-color;
+    font-size: 12px;
+}
+
+// The real input is hidden, but it is still there for the click that opens the dialog.
+.nc-fd-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.nc-fd-list {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.nc-fd-file {
+    display: flex;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid $nc-filedrop-row-border-color;
+}
+
+.nc-fd-preview {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: $nc-filedrop-preview-size;
+    height: $nc-filedrop-preview-size;
+    margin-right: 12px;
+    overflow: hidden;
+    border-radius: $nc-radius;
+    background: #f1f3f4;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+// A sheet of paper, for a file that has no picture.
+.nc-fd-fileicon {
+    position: relative;
+    box-sizing: border-box;
+    width: 18px;
+    height: 22px;
+    border: 2px solid $nc-filedrop-muted-color;
+    border-radius: 2px;
+
+    &:before {
+        content: '';
+        position: absolute;
+        top: 5px;
+        left: 3px;
+        width: 8px;
+        height: 2px;
+        background: $nc-filedrop-muted-color;
+        box-shadow: 0 4px 0 $nc-filedrop-muted-color, 0 8px 0 $nc-filedrop-muted-color;
+    }
+}
+
+.nc-fd-info {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nc-fd-name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nc-fd-meta {
+    display: flex;
+    flex-wrap: wrap;
+    color: $nc-filedrop-muted-color;
+    font-size: 12px;
+}
+
+.nc-fd-size {
+    margin-right: 8px;
+}
+
+.nc-fd-bar {
+    display: block;
+    height: 6px;
+    margin-top: 4px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: $nc-filedrop-bar-background;
+}
+
+.nc-fd-fill {
+    display: block;
+    height: 100%;
+    background: $nc-filedrop-accent-color;
+}
+
+.nc-fd-status-success {
+    .nc-fd-fill {
+        background: $nc-filedrop-success-color;
+    }
+
+    .nc-fd-status {
+        color: $nc-filedrop-success-color;
+    }
+}
+
+.nc-fd-status-failure .nc-fd-status,
+.nc-fd-status-rejected .nc-fd-status {
+    color: $nc-filedrop-error-color;
+}
+
+.nc-fd-actions {
+    display: flex;
+    flex: none;
+    margin-left: 8px;
+}
+
+.nc-fd-btn {
+    width: 28px;
+    height: 28px;
+    margin: 0 0 0 4px;
+    padding: 0;
+    border: 1px solid $nc-filedrop-border-color;
+    border-radius: 50%;
+    background: $nc-filedrop-background;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+        border-color: $nc-filedrop-accent-color;
+        color: $nc-filedrop-accent-color;
+    }
+
+    &:focus {
+        outline: 2px solid $nc-filedrop-accent-color;
+        outline-offset: 1px;
+    }
+}
+
+// Text for screen readers only.
+.nc-fd-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.nc-fd-disabled {
+    .nc-fd-drop {
+        border-color: $nc-filedrop-disabled-color;
+        color: $nc-filedrop-disabled-color;
+        cursor: default;
+    }
+
+    .nc-fd-icon:before {
+        border-color: $nc-filedrop-disabled-color;
+    }
+
+    .nc-fd-icon:after,
+    .nc-fd-browse {
+        background: none;
+        color: $nc-filedrop-disabled-color;
+    }
+
+    .nc-fd-icon:after {
+        background: $nc-filedrop-disabled-color;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .nc-fd-fill {
+        transition: width $nc-transition-duration;
+    }
+}

@@ -213,6 +213,28 @@ $nc-duallist-missing-color: #8a4b00 !default;
 // The padlock of an item that cannot be removed.
 $nc-duallist-lock-color: #5f6368 !default;
 
+// ---------------------------------------------------------------------------
+// File drop zone
+// ---------------------------------------------------------------------------
+
+// The drop area: border, background while files are dragged over it, and the focus ring.
+$nc-filedrop-border-color: #8a9099 !default;
+$nc-filedrop-accent-color: #1565c0 !default;
+$nc-filedrop-over-background: #e3f2fd !default;
+$nc-filedrop-background: #fff !default;
+
+// Texts, the line between files, a disabled zone, and the bar of a file with its states.
+$nc-filedrop-color: #202124 !default;
+$nc-filedrop-muted-color: #5f6368 !default;
+$nc-filedrop-row-border-color: #e0e3e7 !default;
+$nc-filedrop-disabled-color: #9aa0a6 !default;
+$nc-filedrop-success-color: #2e7d32 !default;
+$nc-filedrop-error-color: #c62828 !default;
+$nc-filedrop-bar-background: #e3e6ea !default;
+
+// Size of the preview (or the icon) of a file.
+$nc-filedrop-preview-size: 40px !default;
+
 // An item under the pointer or selected, the focus ring, the line where a drag would drop, and the
 // message of the limit.
 $nc-duallist-hover-background: #f1f3f4 !default;
