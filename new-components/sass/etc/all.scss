@@ -164,3 +164,30 @@ $nc-treepicker-background: #fff !default;
 // The part of a node text that the search found.
 $nc-treepicker-mark-background: #ffe082 !default;
 $nc-treepicker-mark-color: #202124 !default;
+
+// ---------------------------------------------------------------------------
+// Timeline
+// ---------------------------------------------------------------------------
+
+// The vertical line, the marker of an item and the space between the marker and the card.
+$nc-timeline-line-color: #c8ccd0 !default;
+$nc-timeline-line-width: 2px !default;
+$nc-timeline-marker-size: 28px !default;
+$nc-timeline-gap: 16px !default;
+
+// Marker colors by status (white icon on them): none, success, warning, error and info.
+$nc-timeline-default-color: #757575 !default;
+$nc-timeline-success-color: #2e7d32 !default;
+$nc-timeline-warning-color: #b26a00 !default;
+$nc-timeline-error-color: #c62828 !default;
+$nc-timeline-info-color: #1565c0 !default;
+
+// Page behind the timeline (it hides the line behind a group title), card, text colors and the
+// selected item.
+$nc-timeline-background: #fff !default;
+$nc-timeline-card-background: #fff !default;
+$nc-timeline-card-border-color: #dadce0 !default;
+$nc-timeline-color: #202124 !default;
+$nc-timeline-muted-color: #5f6368 !default;
+$nc-timeline-selected-background: #e3f2fd !default;
+$nc-timeline-focus-color: #1565c0 !default;
