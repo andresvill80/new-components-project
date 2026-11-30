@@ -1,0 +1,6 @@
+[
+    { "id": "es", "text": "Spain", "leaf": true },
+    { "id": "fr", "text": "France", "leaf": true },
+    { "id": "de", "text": "Germany", "leaf": true },
+    { "id": "it", "text": "Italy", "leaf": true }
+]

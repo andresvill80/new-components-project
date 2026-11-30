@@ -1,0 +1,6 @@
+[
+    { "id": "us", "text": "United States", "leaf": true },
+    { "id": "mx", "text": "Mexico", "leaf": true },
+    { "id": "br", "text": "Brazil", "leaf": true },
+    { "id": "ca", "text": "Canada", "leaf": true }
+]
