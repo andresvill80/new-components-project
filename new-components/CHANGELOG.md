@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.0
+- Dual List Selector: `nc-duallist`, a form field with an available and a selected list, move buttons, search, reorder, a selection limit, locked items, drag and drop and a full keyboard path, for Classic and Modern. `NC.duallist.SelectionManager` holds the shared add, remove, reorder and drop logic.
+
 ## 0.8.0
 - Timeline: `nc-timeline`, the records of a store as a vertical line of events with markers, status colors, person avatars, group titles ("Today", "March 2026"), relative dates that refresh every minute, and a left or alternate layout, for Classic and Modern. `NC.timeline.TimelineUtil` holds the shared date, group and class-name helpers.
 

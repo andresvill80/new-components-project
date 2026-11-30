@@ -1,0 +1,320 @@
+// Styles of NC.duallist.DualList. Shared by both toolkits: they render the same markup.
+//
+//   .nc-dl-root (the field's element that holds the markup; .nc-dl-locked when disabled / read only)
+//     .nc-dl-body
+//       .nc-dl-pane (.nc-dl-pane-available / -selected)
+//         .nc-dl-title, .nc-dl-count
+//         input.nc-dl-search
+//         ul.nc-dl-list                 li.nc-dl-item (+ nc-dl-selected, nc-dl-missing), li.nc-dl-empty
+//       .nc-dl-buttons                  button.nc-dl-btn (+ nc-dl-btn-order)
+//     .nc-dl-status
+//
+// While dragging: .nc-dl-dragging on the list that is dragged from, and on the target list
+// .nc-dl-drop-before (on the item the drop goes before), .nc-dl-drop-end or .nc-dl-drop-all.
+
+.nc-dl-root {
+    display: block;
+    box-sizing: border-box;
+    // The field's body is a flex item in Modern: without this the lists are only as wide as their
+    // text.
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    color: $nc-duallist-color;
+}
+
+.nc-dl-body {
+    display: flex;
+    align-items: stretch;
+}
+
+.nc-dl-pane {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nc-dl-title {
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.nc-dl-count {
+    color: $nc-duallist-muted-color;
+    font-weight: normal;
+}
+
+.nc-dl-search {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0 0 4px;
+    padding: 6px 8px;
+    border: 1px solid $nc-duallist-border-color;
+    border-radius: $nc-radius;
+    background: $nc-duallist-background;
+    color: inherit;
+    font: inherit;
+
+    &:focus {
+        outline: 2px solid $nc-duallist-focus-color;
+        outline-offset: 0;
+    }
+
+    &:disabled {
+        background: $nc-duallist-hover-background;
+    }
+}
+
+.nc-dl-list {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid $nc-duallist-border-color;
+    border-radius: $nc-radius;
+    background: $nc-duallist-background;
+
+    &:focus {
+        outline: 2px solid $nc-duallist-focus-color;
+        outline-offset: 0;
+    }
+}
+
+.nc-dl-item {
+    padding: 6px 10px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    user-select: none;
+
+    &:hover {
+        background: $nc-duallist-hover-background;
+    }
+
+    &:focus {
+        outline: 2px solid $nc-duallist-focus-color;
+        outline-offset: -2px;
+    }
+}
+
+.nc-dl-selected,
+.nc-dl-selected:hover {
+    background: $nc-duallist-selected-background;
+}
+
+// A value that has no record in the store is shown as it is.
+.nc-dl-missing {
+    color: $nc-duallist-missing-color;
+    font-style: italic;
+}
+
+.nc-dl-empty {
+    padding: 12px;
+    color: $nc-duallist-muted-color;
+    text-align: center;
+}
+
+// A locked item (it cannot be removed) shows a padlock on the right: the body is :after and the
+// shackle :before, drawn with borders so no icon font is needed.
+.nc-dl-item-locked {
+    position: relative;
+    padding-right: 32px;
+
+    &:after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        right: 11px;
+        width: 12px;
+        height: 9px;
+        margin-top: -3px;
+        border-radius: 2px;
+        background: $nc-duallist-lock-color;
+    }
+
+    &:before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        right: 13px;
+        box-sizing: border-box;
+        width: 8px;
+        height: 8px;
+        margin-top: -10px;
+        border: 2px solid $nc-duallist-lock-color;
+        border-bottom: 0;
+        border-radius: 4px 4px 0 0;
+    }
+}
+
+// Text for screen readers only.
+.nc-dl-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.nc-dl-buttons {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    margin: 0 $nc-duallist-gap;
+}
+
+.nc-dl-btn {
+    width: $nc-duallist-button-width;
+    height: $nc-duallist-button-height;
+    margin: 2px 0;
+    padding: 0;
+    border: 1px solid $nc-duallist-border-color;
+    border-radius: $nc-radius;
+    background: $nc-duallist-background;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+        background: $nc-duallist-hover-background;
+    }
+
+    &:focus {
+        outline: 2px solid $nc-duallist-focus-color;
+        outline-offset: 1px;
+    }
+
+    &:disabled {
+        border-color: $nc-duallist-disabled-color;
+        background: $nc-duallist-background;
+        color: $nc-duallist-disabled-color;
+        cursor: default;
+    }
+}
+
+// The buttons that change the order are apart from the ones that move.
+.nc-dl-btn:not(.nc-dl-btn-order) + .nc-dl-btn-order {
+    margin-top: 14px;
+}
+
+.nc-dl-status {
+    min-height: 18px;
+    margin-top: 4px;
+    color: $nc-duallist-status-color;
+    font-size: 12px;
+}
+
+// Disabled and read only.
+.nc-dl-locked {
+    .nc-dl-item {
+        cursor: default;
+    }
+
+    .nc-dl-item:hover {
+        background: none;
+    }
+
+    .nc-dl-selected:hover {
+        background: $nc-duallist-selected-background;
+    }
+}
+
+// Disabled: the lists and the texts look disabled (read only keeps the normal look).
+.nc-dl-disabled {
+    .nc-dl-title,
+    .nc-dl-count,
+    .nc-dl-item,
+    .nc-dl-empty {
+        color: $nc-duallist-disabled-color;
+    }
+
+    .nc-dl-list {
+        border-color: $nc-duallist-disabled-color;
+        background: $nc-duallist-hover-background;
+    }
+
+    .nc-dl-selected,
+    .nc-dl-selected:hover {
+        background: $nc-duallist-hover-background;
+    }
+
+    .nc-dl-item-locked:before {
+        border-color: $nc-duallist-disabled-color;
+    }
+
+    .nc-dl-item-locked:after {
+        background: $nc-duallist-disabled-color;
+    }
+}
+
+// Dragging.
+.nc-dl-dragging .nc-dl-selected {
+    opacity: 0.6;
+}
+
+.nc-dl-drop-before {
+    box-shadow: inset 0 2px 0 $nc-duallist-drop-color;
+}
+
+.nc-dl-drop-end {
+    box-shadow: inset 0 -2px 0 $nc-duallist-drop-color;
+}
+
+.nc-dl-drop-all {
+    outline: 2px dashed $nc-duallist-drop-color;
+    outline-offset: -2px;
+}
+
+// What follows the pointer.
+.nc-dl-proxy {
+    position: absolute;
+    z-index: 100000;
+    box-sizing: border-box;
+    max-width: 240px;
+    padding: 6px 10px;
+    overflow: hidden;
+    border: 1px solid $nc-duallist-border-color;
+    border-radius: $nc-radius;
+    background: $nc-duallist-selected-background;
+    color: $nc-duallist-color;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// A narrow screen puts the buttons between the lists, in a row.
+@media (max-width: 480px) {
+    .nc-dl-body {
+        flex-direction: column;
+    }
+
+    .nc-dl-buttons {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        margin: $nc-duallist-gap 0;
+    }
+
+    .nc-dl-btn {
+        margin: 2px;
+    }
+
+    .nc-dl-btn:not(.nc-dl-btn-order) + .nc-dl-btn-order {
+        margin-top: 2px;
+        margin-left: 14px;
+    }
+
+    // The arrows point down and up, since the lists are one over the other.
+    .nc-dl-btn:not(.nc-dl-btn-order) span {
+        display: inline-block;
+        transform: rotate(90deg);
+    }
+}
