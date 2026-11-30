@@ -12,3 +12,4 @@ One page per component, added as each phase finishes.
 | Tree Picker Field | [tree-picker.md](tree-picker.md) |
 | Timeline | [timeline.md](timeline.md) |
 | Dual List Selector | [dual-list.md](dual-list.md) |
+| File Drop Zone | [file-drop-zone.md](file-drop-zone.md) |
