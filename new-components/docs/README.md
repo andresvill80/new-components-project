@@ -10,3 +10,4 @@ One page per component, added as each phase finishes.
 | OTP / PIN Field | [otp-field.md](otp-field.md) |
 | Date Range Field | [date-range-field.md](date-range-field.md) |
 | Tree Picker Field | [tree-picker.md](tree-picker.md) |
+| Timeline | [timeline.md](timeline.md) |

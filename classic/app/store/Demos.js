@@ -19,7 +19,7 @@ Ext.define('MyApp.store.Demos', {
         { slug: 'otp-field', title: 'OTP / PIN Field', phase: '04', viewXtype: 'demo-otp' },
         { slug: 'date-range-field', title: 'Date Range Field', phase: '05', viewXtype: 'demo-daterange' },
         { slug: 'tree-picker', title: 'Tree Picker Field', phase: '06', viewXtype: 'demo-treepicker' },
-        { slug: 'timeline', title: 'Timeline', phase: '07', viewXtype: '' },
+        { slug: 'timeline', title: 'Timeline', phase: '07', viewXtype: 'demo-timeline' },
         { slug: 'dual-list', title: 'Dual List Selector', phase: '08', viewXtype: '' },
         { slug: 'file-drop-zone', title: 'File Drop Zone', phase: '09', viewXtype: '' },
         { slug: 'sitemap-builder', title: 'Site Map Builder', phase: '10', viewXtype: '' },

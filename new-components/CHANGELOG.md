@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.0
+- Timeline: `nc-timeline`, the records of a store as a vertical line of events with markers, status colors, person avatars, group titles ("Today", "March 2026"), relative dates that refresh every minute, and a left or alternate layout, for Classic and Modern. `NC.timeline.TimelineUtil` holds the shared date, group and class-name helpers.
+
 ## 0.7.0
 - Tree Picker Field: `nc-treepicker`, a field whose picker is a tree, with single or multiple (checkbox) selection, search, path text, lazy trees and `cascadeCheck`, for Classic and Modern. `NC.treepicker.TreePickerUtil` holds the shared path, value and search helpers.
 

@@ -9,5 +9,5 @@ Ext.define('NC.Version', {
      * @property {String} version
      * Keep in sync with `version` in package.json.
      */
-    version: '0.7.0'
+    version: '0.8.0'
 });

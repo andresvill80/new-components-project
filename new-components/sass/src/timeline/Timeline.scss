@@ -1,0 +1,239 @@
+// Styles of NC.timeline.Timeline. Shared by both toolkits: they render the same markup.
+//
+//   .nc-timeline                        root (.nc-timeline-left / -alternate, -grouped, -narrow)
+//     ol.nc-tl-groups                   the vertical line is drawn on it
+//       li.nc-tl-group
+//         h3.nc-tl-grouptitle
+//         ol.nc-tl-items
+//           li.nc-tl-item               + nc-timeline-status-<status>, nc-tl-selected, nc-tl-odd
+//             span.nc-tl-marker         the dot (empty) or an icon
+//             div.nc-tl-card            .nc-tl-head (avatar, .nc-tl-heading, .nc-tl-date), .nc-tl-text
+
+.nc-timeline {
+    display: block;
+    box-sizing: border-box;
+    padding: 8px;
+    background: $nc-timeline-background;
+    color: $nc-timeline-color;
+
+    // The root takes the focus while the items are drawn again; it needs no ring.
+    &:focus {
+        outline: 0;
+    }
+}
+
+.nc-tl-groups,
+.nc-tl-items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+// The line, from the top to the bottom of the list. In the left layout it goes through the
+// middle of the markers.
+.nc-tl-groups {
+    position: relative;
+
+    &:before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: $nc-timeline-marker-size / 2 - $nc-timeline-line-width / 2;
+        width: $nc-timeline-line-width;
+        background: $nc-timeline-line-color;
+    }
+}
+
+.nc-tl-grouptitle {
+    position: relative;
+    margin: 12px 0 8px ($nc-timeline-marker-size + $nc-timeline-gap);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.nc-tl-item {
+    position: relative;
+    box-sizing: border-box;
+    padding: 0 0 $nc-timeline-gap ($nc-timeline-marker-size + $nc-timeline-gap);
+
+    &:focus {
+        outline: 0;
+    }
+}
+
+.nc-tl-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: $nc-timeline-marker-size;
+    height: $nc-timeline-marker-size;
+    border: 3px solid $nc-timeline-background;
+    border-radius: 50%;
+    background: $nc-timeline-default-color;
+    color: #fff;
+    font-size: 12px;
+    line-height: 1;
+
+    // A marker without an icon is a smaller dot.
+    &:empty {
+        top: 7px;
+        left: 7px;
+        width: $nc-timeline-marker-size - 14px;
+        height: $nc-timeline-marker-size - 14px;
+    }
+}
+
+.nc-timeline-status-success .nc-tl-marker {
+    background: $nc-timeline-success-color;
+}
+
+.nc-timeline-status-warning .nc-tl-marker {
+    background: $nc-timeline-warning-color;
+}
+
+.nc-timeline-status-error .nc-tl-marker {
+    background: $nc-timeline-error-color;
+}
+
+.nc-timeline-status-info .nc-tl-marker {
+    background: $nc-timeline-info-color;
+}
+
+.nc-tl-card {
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid $nc-timeline-card-border-color;
+    border-radius: $nc-radius;
+    background: $nc-timeline-card-background;
+    // Long words and addresses wrap instead of widening the card.
+    overflow-wrap: anywhere;
+    word-wrap: break-word;
+}
+
+.nc-tl-selectable {
+    cursor: pointer;
+
+    &:hover .nc-tl-card {
+        border-color: $nc-timeline-focus-color;
+    }
+
+    &:focus .nc-tl-card {
+        outline: 2px solid $nc-timeline-focus-color;
+        outline-offset: 1px;
+    }
+}
+
+.nc-tl-selected .nc-tl-card {
+    border-color: $nc-timeline-focus-color;
+    background: $nc-timeline-selected-background;
+}
+
+.nc-tl-head {
+    display: flex;
+    align-items: center;
+
+    .nc-avatar {
+        flex: none;
+        margin-right: 8px;
+    }
+}
+
+.nc-tl-heading {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nc-tl-title {
+    font-weight: 600;
+}
+
+.nc-tl-person {
+    color: $nc-timeline-muted-color;
+    font-size: 12px;
+}
+
+.nc-tl-date {
+    flex: none;
+    margin-left: 8px;
+    color: $nc-timeline-muted-color;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.nc-tl-text {
+    margin-top: 6px;
+}
+
+// Text for screen readers only (the status of an item).
+.nc-tl-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.nc-tl-empty {
+    padding: 24px;
+    color: $nc-timeline-muted-color;
+    text-align: center;
+}
+
+// The alternate layout: the line is in the middle, the items go to one side and the other. A
+// narrow timeline keeps the left layout.
+.nc-timeline-alternate:not(.nc-timeline-narrow) {
+    .nc-tl-groups:before {
+        left: 50%;
+        margin-left: -($nc-timeline-line-width / 2);
+    }
+
+    .nc-tl-grouptitle {
+        display: table;
+        margin: 12px auto 8px;
+        padding: 2px 12px;
+        // It hides the line behind it.
+        background: $nc-timeline-background;
+    }
+
+    .nc-tl-item {
+        width: 50%;
+        margin-left: 50%;
+        padding-left: $nc-timeline-marker-size / 2 + $nc-timeline-gap;
+
+        .nc-tl-marker {
+            left: -($nc-timeline-marker-size / 2);
+        }
+
+        .nc-tl-marker:empty {
+            left: -($nc-timeline-marker-size / 2) + 7px;
+        }
+    }
+
+    .nc-tl-odd {
+        margin-left: 0;
+        padding-right: $nc-timeline-marker-size / 2 + $nc-timeline-gap;
+        padding-left: 0;
+
+        .nc-tl-marker {
+            right: -($nc-timeline-marker-size / 2);
+            left: auto;
+        }
+
+        .nc-tl-marker:empty {
+            right: -($nc-timeline-marker-size / 2) + 7px;
+            left: auto;
+        }
+    }
+}
