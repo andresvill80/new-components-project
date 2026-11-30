@@ -1,0 +1,20 @@
+// Layout of the Kanban demo.
+.kanban-demo-section {
+    margin-bottom: 16px;
+}
+
+.kanban-demo-hint {
+    margin: 0 0 12px;
+    color: #5f6368;
+}
+
+.kanban-demo-table {
+    border-collapse: collapse;
+    font-size: 13px;
+
+    th,
+    td {
+        padding: 4px 16px 4px 0;
+        text-align: left;
+    }
+}

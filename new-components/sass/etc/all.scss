@@ -251,3 +251,41 @@ $nc-duallist-selected-background: #cfe5fb !default;
 $nc-duallist-focus-color: #1565c0 !default;
 $nc-duallist-drop-color: #1565c0 !default;
 $nc-duallist-status-color: #b00020 !default;
+
+// ---------------------------------------------------------------------------
+// Kanban board
+// ---------------------------------------------------------------------------
+
+// The board, a column (and its header), and the cards.
+$nc-kanban-board-background: #f4f5f7 !default;
+$nc-kanban-column-background: #ebecf0 !default;
+$nc-kanban-column-border-color: #dfe1e6 !default;
+$nc-kanban-card-background: #fff !default;
+$nc-kanban-card-border-color: #d5d8de !default;
+
+// Texts, the focus ring, the selected card and the line where a drag would drop.
+$nc-kanban-color: #202124 !default;
+$nc-kanban-muted-color: #5f6368 !default;
+$nc-kanban-focus-color: #1565c0 !default;
+$nc-kanban-selected-color: #1565c0 !default;
+$nc-kanban-drop-color: #1565c0 !default;
+$nc-kanban-blocked-color: #c62828 !default;
+
+// The count of a column: at its limit, and over it.
+$nc-kanban-wip-full-color: #8a4b00 !default;
+$nc-kanban-wip-over-background: #c62828 !default;
+
+// A due date that has passed, the chips of the tags, and the colors of the priorities.
+$nc-kanban-overdue-color: #c62828 !default;
+$nc-kanban-tag-background: #e3e6ea !default;
+$nc-kanban-priority-colors: (
+    'high': #c62828,
+    'medium': #ed6c02,
+    'low': #0288d1
+) !default;
+
+// Width of a collapsed column. Keep it equal to `kanbanCollapsedWidth` of NC.kanban.ColumnMixin.
+$nc-kanban-collapsed-width: 44px !default;
+
+// Width of a column on a phone, as a share of the board (the next one peeks out).
+$nc-kanban-phone-column-width: 85% !default;

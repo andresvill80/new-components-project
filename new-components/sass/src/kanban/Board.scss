@@ -1,0 +1,350 @@
+// Styles of NC.kanban.Board and NC.kanban.Column. Shared by both toolkits: they draw the same
+// markup.
+//
+//   .nc-kanban                        the board
+//     .nc-kb-columns                  the row of columns (scrolls sideways)
+//       .nc-kanbancolumn              a column: .nc-kb-collapsed, .nc-kb-wip-{none|ok|full|over},
+//                                     while dragging .nc-kb-drop-ok or .nc-kb-drop-blocked
+//         .nc-kb-header               .nc-kb-title, .nc-kb-count, .nc-kb-toggle
+//         .nc-kb-cards                the view; .nc-kb-dragging while a card is dragged from it
+//           .nc-kb-card               a card: .nc-kb-p-<priority>, .nc-kb-selected,
+//                                     .nc-kb-drop-before or .nc-kb-drop-after (the drop line)
+//     .nc-kb-status                   the message under the columns
+
+.nc-kanban {
+    box-sizing: border-box;
+    background: $nc-kanban-board-background;
+    color: $nc-kanban-color;
+}
+
+.nc-kb-columns {
+    box-sizing: border-box;
+    padding: $nc-spacing;
+}
+
+.nc-kanbancolumn {
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px solid $nc-kanban-column-border-color;
+    border-radius: $nc-radius;
+    background: $nc-kanban-column-background;
+}
+
+// The header: title, count and the collapse button.
+.nc-kb-header {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    padding: $nc-spacing ($nc-spacing + 4px);
+    font-weight: 600;
+}
+
+.nc-kb-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nc-kb-count {
+    flex: 0 0 auto;
+    margin-left: $nc-spacing;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: $nc-kanban-column-border-color;
+    color: $nc-kanban-muted-color;
+    font-size: 12px;
+}
+
+// At the limit, and over it: written as numbers too ("4 / 3"), the color is a help.
+.nc-kb-wip-full .nc-kb-count {
+    color: $nc-kanban-wip-full-color;
+    font-weight: 700;
+}
+
+.nc-kb-wip-over .nc-kb-count {
+    background: $nc-kanban-wip-over-background;
+    color: #fff;
+    font-weight: 700;
+}
+
+// The collapse button: a chevron drawn with borders.
+.nc-kb-toggle {
+    flex: 0 0 auto;
+    position: relative;
+    width: 24px;
+    height: 24px;
+    margin: 0 0 0 4px;
+    padding: 0;
+    border: 0;
+    border-radius: $nc-radius;
+    background: transparent;
+    cursor: pointer;
+
+    &:before {
+        content: '';
+        position: absolute;
+        top: 7px;
+        left: 8px;
+        width: 6px;
+        height: 6px;
+        border-left: 2px solid $nc-kanban-muted-color;
+        border-bottom: 2px solid $nc-kanban-muted-color;
+        transform: rotate(45deg);
+    }
+
+    &:hover {
+        background: $nc-kanban-column-border-color;
+    }
+
+    &:focus {
+        outline: 2px solid $nc-kanban-focus-color;
+    }
+}
+
+// Collapsed: only the title, upright, and the count.
+.nc-kb-collapsed {
+    .nc-kb-header {
+        flex-direction: column;
+        padding: $nc-spacing 0;
+        // Classic keeps the width its box layout gave the header (the whole column) until a layout
+        // runs that does not happen here: the width of the column minus its border.
+        width: ($nc-kanban-collapsed-width - 2px) !important;
+    }
+
+    .nc-kb-title {
+        flex: 0 1 auto;
+        margin: $nc-spacing 0;
+        writing-mode: vertical-rl;
+    }
+
+    .nc-kb-count {
+        order: -1;
+        margin: 0 0 $nc-spacing;
+    }
+
+    .nc-kb-toggle {
+        order: -2;
+        margin: 0 0 $nc-spacing;
+
+        &:before {
+            top: 8px;
+            left: 6px;
+            transform: rotate(-135deg);
+        }
+    }
+}
+
+.nc-kb-cards {
+    box-sizing: border-box;
+    padding: 0 0 $nc-spacing;
+}
+
+.nc-kb-empty {
+    padding: ($nc-spacing * 2);
+    color: $nc-kanban-muted-color;
+    font-style: italic;
+    text-align: center;
+}
+
+// A card.
+.nc-kb-card {
+    position: relative;
+    box-sizing: border-box;
+    margin: 0 $nc-spacing $nc-spacing;
+    padding: $nc-spacing ($nc-spacing + 2px);
+    border: 1px solid $nc-kanban-card-border-color;
+    border-left-width: 4px;
+    border-radius: $nc-radius;
+    background: $nc-kanban-card-background;
+    color: $nc-kanban-color;
+    cursor: grab;
+    outline: 0;
+
+    &:focus {
+        outline: 2px solid $nc-kanban-focus-color;
+        outline-offset: 1px;
+    }
+
+    &.nc-kb-selected {
+        border-color: $nc-kanban-selected-color;
+        box-shadow: 0 0 0 1px $nc-kanban-selected-color;
+    }
+}
+
+// One rule for each priority of $nc-kanban-priority-colors (add a rule to add a priority).
+.nc-kb-p-high {
+    border-left-color: map-get($nc-kanban-priority-colors, 'high');
+}
+
+.nc-kb-p-medium {
+    border-left-color: map-get($nc-kanban-priority-colors, 'medium');
+}
+
+.nc-kb-p-low {
+    border-left-color: map-get($nc-kanban-priority-colors, 'low');
+}
+
+.nc-kb-card-head {
+    display: flex;
+    align-items: flex-start;
+}
+
+.nc-kb-card-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+// The menu button of a card: three dots.
+.nc-kb-menu {
+    flex: 0 0 auto;
+    margin: -2px -4px 0 $nc-spacing;
+    padding: 0 6px;
+    border-radius: $nc-radius;
+    color: $nc-kanban-muted-color;
+    cursor: pointer;
+    font-weight: 700;
+    line-height: 20px;
+
+    &:hover {
+        background: $nc-kanban-column-background;
+    }
+}
+
+.nc-kb-card-desc {
+    margin-top: 4px;
+    color: $nc-kanban-muted-color;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.nc-kb-tags {
+    margin-top: 6px;
+}
+
+.nc-kb-tag {
+    display: inline-block;
+    margin: 0 4px 4px 0;
+    padding: 0 6px;
+    border-radius: 3px;
+    background: $nc-kanban-tag-background;
+    color: $nc-kanban-color;
+    font-size: 11px;
+    line-height: 18px;
+}
+
+.nc-kb-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+}
+
+.nc-kb-due {
+    color: $nc-kanban-muted-color;
+    font-size: 12px;
+}
+
+.nc-kb-overdue {
+    color: $nc-kanban-overdue-color;
+    font-weight: 700;
+}
+
+// The assignees overlap a little. The avatar styles are those of NC.avatar.Avatar.
+.nc-kb-assignees {
+    margin-left: auto;
+    white-space: nowrap;
+
+    .nc-avatar {
+        margin-left: -6px;
+        border: 2px solid $nc-kanban-card-background;
+        border-radius: 50%;
+        box-sizing: content-box;
+    }
+
+    .nc-avatar:first-child {
+        margin-left: 0;
+    }
+}
+
+.nc-kb-more {
+    margin-left: 4px;
+    color: $nc-kanban-muted-color;
+    font-size: 12px;
+}
+
+// Dragging: the card that is dragged is shown next to the pointer, and the column under it
+// says whether it accepts the card.
+.nc-kb-proxy {
+    position: absolute;
+    z-index: 100000;
+    box-sizing: border-box;
+    max-width: 260px;
+    padding: 6px 10px;
+    overflow: hidden;
+    border: 1px solid $nc-kanban-card-border-color;
+    border-left: 4px solid $nc-kanban-drop-color;
+    border-radius: $nc-radius;
+    background: $nc-kanban-card-background;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+    color: $nc-kanban-color;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nc-kb-drop-ok {
+    box-shadow: inset 0 0 0 2px $nc-kanban-drop-color;
+}
+
+.nc-kb-drop-blocked {
+    box-shadow: inset 0 0 0 2px $nc-kanban-blocked-color;
+    cursor: not-allowed;
+}
+
+// The line where the card would go.
+.nc-kb-drop-before:before,
+.nc-kb-drop-after:after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: $nc-kanban-drop-color;
+}
+
+.nc-kb-drop-before:before {
+    top: -6px;
+}
+
+.nc-kb-drop-after:after {
+    bottom: -6px;
+}
+
+// The message under the columns.
+.nc-kb-status {
+    box-sizing: border-box;
+    min-height: 28px;
+    padding: 4px ($nc-spacing + 4px);
+    color: $nc-kanban-muted-color;
+    font-size: 12px;
+}
+
+// A phone: one column at a time, the next one peeks out, and the board snaps to the columns.
+@media (max-width: 767px) {
+    .nc-kb-columns {
+        scroll-snap-type: x mandatory;
+    }
+
+    .nc-kanbancolumn {
+        scroll-snap-align: start;
+    }
+
+    .nc-kanbancolumn:not(.nc-kb-collapsed) {
+        width: $nc-kanban-phone-column-width !important;
+    }
+}

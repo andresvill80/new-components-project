@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.0
+- Kanban Board: `nc-kanban`, the cards of a store in columns by status, moved by dragging, a menu or the keyboard, with WIP limits (warning or enforced), a cancelable `beforecardmove`, collapsible columns, avatars, tags, due dates, a skeleton while loading, and a message for screen readers, for Classic and Modern. `NC.kanban.BoardUtil` and `NC.kanban.CardTpl` hold the shared move, order and markup logic. The board changes the records and never saves them.
+
 ## 0.11.0
 - Site Map Builder: `nc-sitemapbuilder`, a tree of pages with a properties form and a toolbar: add, rename, delete, move, indent and outdent (buttons, keys and drag and drop), slugs that follow titles and stay unique per level, addresses that follow slugs and position, a depth limit, validation, JSON import and export (lossless) and sitemaps.org XML export, for Classic and Modern. `NC.sitemap.PageNode` and `NC.sitemap.SiteMapUtil` hold the model and the shared logic.
 
