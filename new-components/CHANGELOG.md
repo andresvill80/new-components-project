@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.0
+- PERT Chart: `nc-pertchart`, the tasks of a project as boxes (early start, duration, early finish, name, late start, slack, late finish) linked by arrows from left to right, with the critical path in red, milestones as diamonds, pan, wheel and pinch zoom, hover highlight, selection, keyboard and screen reader support, a message instead of the drawing when the scheduler finds a problem, and image export. It schedules the project by itself when the tasks or links change. One class for Classic and Modern, on `Ext.draw.Container`; `NC.pert.Layout` does the layering, the ordering of each layer to reduce crossings, and the routes of the arrows. The package now requires `charts`. `NC.schedule.Fixtures.generateStreams` makes a project of parallel streams for charts.
+
 ## 0.13.1
 - Fix (Classic): the tree picker's dropdown kept the height it had when it opened, so a lazy tree (3 rows) or a node that was expanded later was cut off. It now follows its rows, up to `pickerHeight`.
 

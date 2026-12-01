@@ -127,6 +127,58 @@ Ext.define('NC.schedule.Fixtures', {
         };
     },
 
+    /**
+     * Makes a project that looks like a real one, for charts: a start milestone, then some work
+     * streams that run in parallel (each is a chain of tasks), with a link now and then from a task of
+     * one stream to a task a little later of the next, and a finish milestone after all of them.
+     * It has `streams * length + 2` tasks. The same arguments always give the same project.
+     * @param {Number} streams How many streams.
+     * @param {Number} length How many tasks in each.
+     * @param {Number} [seed=1]
+     * @return {Object} A fixture with no `expect`.
+     */
+    generateStreams: function (streams, length, seed) {
+        var state = seed || 1,
+            tasks = [{ id: 'start', name: 'Start', duration: 0, milestone: true, leaf: true }],
+            links = [],
+            s, t;
+
+        function next(limit) {
+            state = (state * 16807) % 2147483647;
+
+            return state % limit;
+        }
+
+        function id(stream, step) {
+            return 's' + stream + '-' + step;
+        }
+
+        for (s = 1; s <= streams; s++) {
+            for (t = 1; t <= length; t++) {
+                tasks.push({ id: id(s, t), name: 'Stream ' + s + ' step ' + t, duration: 1 + next(8), leaf: true });
+                links.push({ from: t === 1 ? 'start' : id(s, t - 1), to: id(s, t), type: 'FS', lag: 0 });
+            }
+
+            links.push({ from: id(s, length), to: 'finish', type: 'FS', lag: 0 });
+
+            // Every third task helps the next stream: it is needed two steps later there.
+            for (t = 3; t + 2 <= length && s < streams; t += 3) {
+                links.push({ from: id(s, t), to: id(s + 1, t + 2), type: 'FS', lag: 0 });
+            }
+        }
+
+        tasks.push({ id: 'finish', name: 'Finish', duration: 0, milestone: true, leaf: true });
+
+        return {
+            key: 'streams',
+            title: (streams * length + 2) + ' tasks in ' + streams + ' streams',
+            description: 'Parallel streams with links between them, made with a fixed seed.',
+            projectStart: '2026-01-05',
+            tasks: tasks,
+            dependencies: links
+        };
+    },
+
     privates: {
         leaf: function (id, duration, extra) {
             return Ext.apply({ id: id, name: id, duration: duration, leaf: true }, extra);
