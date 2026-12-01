@@ -24,7 +24,7 @@ Ext.define('MyApp.store.Demos', {
         { slug: 'file-drop-zone', title: 'File Drop Zone', phase: '09', viewXtype: 'demo-filedrop' },
         { slug: 'sitemap-builder', title: 'Site Map Builder', phase: '10', viewXtype: 'demo-sitemap' },
         { slug: 'kanban', title: 'Kanban Board', phase: '11', viewXtype: 'demo-kanban' },
-        { slug: 'scheduling-core', title: 'Scheduling core', phase: '12', viewXtype: '' },
+        { slug: 'scheduling-core', title: 'Scheduling core', phase: '12', viewXtype: 'demo-scheduling' },
         { slug: 'pert-chart', title: 'PERT Chart', phase: '13', viewXtype: '' },
         { slug: 'gantt', title: 'Gantt Chart', phase: '14', viewXtype: '' }
     ]

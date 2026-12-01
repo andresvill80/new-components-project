@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.0
+- Scheduling core (`NC.schedule`, no user interface, same in Classic and Modern): `Task` and `Dependency` models with their stores, a working `Calendar` (weekdays and holidays), a `Validator` (self links, unknown ids, duplicates, loops with their path, summary links), and a `Scheduler` that does the forward and backward pass, slack, critical flags and summary roll-up, with `SNET` constraints, lags and milestones. `Fixtures` and `SelfTest` check it against answers worked out by hand. 2,000 tasks and 3,000 links schedule in well under a second.
+
 ## 0.12.0
 - Kanban Board: `nc-kanban`, the cards of a store in columns by status, moved by dragging, a menu or the keyboard, with WIP limits (warning or enforced), a cancelable `beforecardmove`, collapsible columns, avatars, tags, due dates, a skeleton while loading, and a message for screen readers, for Classic and Modern. `NC.kanban.BoardUtil` and `NC.kanban.CardTpl` hold the shared move, order and markup logic. The board changes the records and never saves them.
 
