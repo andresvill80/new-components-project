@@ -15,3 +15,4 @@ One page per component, added as each phase finishes.
 | File Drop Zone | [file-drop-zone.md](file-drop-zone.md) |
 | Site Map Builder | [sitemap-builder.md](sitemap-builder.md) |
 | Kanban Board | [kanban.md](kanban.md) |
+| Scheduling core (no UI) | [scheduling-core.md](scheduling-core.md) |

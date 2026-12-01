@@ -1,0 +1,44 @@
+// Layout of the scheduling core demo.
+.scheduling-demo-section {
+    margin-bottom: 16px;
+}
+
+.scheduling-demo-hint {
+    margin: 0 0 12px;
+    color: #5f6368;
+}
+
+.scheduling-demo-ok {
+    color: #2e7d32;
+    font-weight: 700;
+}
+
+.scheduling-demo-bad {
+    color: #c62828;
+    font-weight: 700;
+}
+
+.scheduling-demo-table {
+    border-collapse: collapse;
+    font-size: 12px;
+
+    th,
+    td {
+        padding: 3px 12px 3px 0;
+        text-align: left;
+        vertical-align: top;
+    }
+
+    th {
+        border-bottom: 1px solid #c8cbd0;
+    }
+}
+
+.scheduling-demo-fail td {
+    color: #c62828;
+    font-weight: 700;
+}
+
+.scheduling-demo-pass td:first-child {
+    color: #2e7d32;
+}
