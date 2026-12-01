@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.1
+- Fix (Classic): the tree picker's dropdown kept the height it had when it opened, so a lazy tree (3 rows) or a node that was expanded later was cut off. It now follows its rows, up to `pickerHeight`.
+
 ## 0.13.0
 - Scheduling core (`NC.schedule`, no user interface, same in Classic and Modern): `Task` and `Dependency` models with their stores, a working `Calendar` (weekdays and holidays), a `Validator` (self links, unknown ids, duplicates, loops with their path, summary links), and a `Scheduler` that does the forward and backward pass, slack, critical flags and summary roll-up, with `SNET` constraints, lags and milestones. `Fixtures` and `SelfTest` check it against answers worked out by hand. 2,000 tasks and 3,000 links schedule in well under a second.
 

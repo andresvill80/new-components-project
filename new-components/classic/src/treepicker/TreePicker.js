@@ -105,6 +105,8 @@ Ext.define('NC.treepicker.TreePicker', {
             rootVisible: store.getRootVisible(),
             hideHeaders: true,
             useArrows: true,
+            // The rows are measured to give the picker its height: they must not be animating.
+            animate: false,
             columns: [{
                 xtype: 'treecolumn',
                 dataIndex: me.getDisplayField(),
@@ -113,6 +115,9 @@ Ext.define('NC.treepicker.TreePicker', {
                     return me.renderTreeNodeText(record);
                 }
             }],
+            // A height is given from the start: a panel that is first sized by its content and later
+            // given a height keeps the first one (see fitTreePicker).
+            height: 100,
             minHeight: 100,
             maxHeight: height,
             manageHeight: false,
@@ -140,7 +145,51 @@ Ext.define('NC.treepicker.TreePicker', {
             }
         });
 
+        // The panel measures its content once, when it opens (`manageHeight: false`): without this it
+        // keeps that height when nodes open, load or are filtered, and the rows are cut off.
+        picker.getView().on({
+            itemadd: me.fitTreePicker,
+            itemremove: me.fitTreePicker,
+            refresh: me.fitTreePicker,
+            scope: me,
+            buffer: 20
+        });
+
         return picker;
+    },
+
+    /**
+     * Gives the picker the height of its rows (and its search box), between its minimum and its
+     * `pickerHeight`, and puts it in place again. Called when the rows change.
+     * @private
+     */
+    fitTreePicker: function () {
+        var me = this,
+            picker = me.picker,
+            rows = 0,
+            height;
+
+        if (me.destroyed || !picker || !picker.rendered || !picker.isVisible()) {
+            return;
+        }
+
+        Ext.Array.each(picker.getView().getNodes(), function (node) {
+            rows += Ext.fly(node).getHeight();
+        });
+
+        Ext.Array.each(picker.getDockedItems(), function (item) {
+            if (item.isVisible()) {
+                rows += item.getHeight();
+            }
+        });
+
+        height = Math.max(picker.minHeight, Math.min(picker.maxHeight, rows + picker.el.getBorderWidth('tb')));
+
+        if (picker.getHeight() !== height) {
+            // setHeight, not setSize(null, height): that would clear the width the picker has to match the field
+            picker.setHeight(height);
+            me.alignPicker();
+        }
     },
 
     // Opens the tree on the selection, with the focus in the search box or in the tree.
@@ -151,6 +200,7 @@ Ext.define('NC.treepicker.TreePicker', {
 
         me.syncTreeChecks();
         me.showTreeSelection(!search);
+        me.fitTreePicker();
 
         if (search) {
             search.focus();
