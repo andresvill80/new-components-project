@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.0
+- Gantt Chart, stage 3 of 3 (dependencies): drag from the circle at the end of a bar to another bar to make a finish-to-start link, framed green or red with the reason while dragging (loops, repeated links and links to summaries are rejected by `NC.schedule.Validator`); click a link to select it, Delete to remove it, double click or the right click menu to change its lag; right click a task of the tree for "Add predecessor...", "Add successor..." and "Remove all the links of this task". New: `addDependency`, `removeDependency`, `removeTaskDependencies`, `validateDependency`, `selectDependency`, `getSelectedDependency`, `editDependencyLag`, `startLinkFrom`, `cancelLink`, `showDependencyErrors`, and the events `beforedependencyadd`, `dependencyadd`, `dependencyremove`, `dependencychange`, `dependencyreject`, `dependencyselect`. Same in Classic and Modern. Holding the middle button and moving the mouse pans the timeline in both directions.
+
 ## 0.16.0
 - Gantt Chart, stage 2 of 3 (editing): drag a bar to move it (a "start no earlier than" constraint, on a working day), drag its end to change the duration, drag the handle under it to set the progress, with a shadow and a tip while dragging and Esc to give up; edit the name, start, days and % done in the tree (an empty start clears the constraint). Every change goes through the cancelable `beforetaskchange`, then the record, the scheduler and the drawing, and `taskchange` fires after the project was scheduled again. New: `readOnly`, `snapToDay`, `applyTaskChanges`, `moveTask`, `resizeTask`, `clearTaskConstraint`. Same in Classic and Modern.
 

@@ -117,6 +117,116 @@ Ext.define('MyApp.view.demo.GanttDemoController', {
     },
 
     // ---------------------------------------------------------------------------------------
+    // Links
+
+    onAddPredecessor: function () {
+        var gantt = this.lookup('gantt'),
+            task = gantt.getSelectedTask();
+
+        if (task) {
+            gantt.startLinkFrom(task, 'predecessor');
+        }
+        else {
+            this.lookup('info').setHtml('Select a task first.');
+        }
+    },
+
+    // The second link of a loop: from the task that follows the selected one back to it.
+    onTryLoop: function () {
+        var gantt = this.lookup('gantt'),
+            task = gantt.getSelectedTask(),
+            id = task ? String(task.getId()) : null,
+            index = task ? gantt.getDependencyStore().findBy(function (record) {
+                return String(record.get('from')) === id;
+            }) : -1,
+            link;
+
+        if (index > -1) {
+            link = gantt.getDependencyStore().getAt(index);
+            gantt.addDependency(link.get('to'), task);
+        }
+        else {
+            this.lookup('info').setHtml('Select a task that has a link going out of it first.');
+        }
+    },
+
+    onEditLag: function () {
+        var gantt = this.lookup('gantt'),
+            link = gantt.getSelectedDependency();
+
+        if (link) {
+            gantt.editDependencyLag(link);
+        }
+        else {
+            this.lookup('info').setHtml('Click a link first.');
+        }
+    },
+
+    onDeleteLink: function () {
+        var gantt = this.lookup('gantt'),
+            link = gantt.getSelectedDependency();
+
+        if (link) {
+            gantt.removeDependency(link);
+        }
+        else {
+            this.lookup('info').setHtml('Click a link first.');
+        }
+    },
+
+    onToggleLinkRule: function () {
+        this.noLinksIntoFirst = !this.noLinksIntoFirst;
+        this.lookup('info').setHtml('Links into the first phase are ' + (this.noLinksIntoFirst ? 'cancelled in beforedependencyadd.' : 'allowed.'));
+    },
+
+    // A rule of the demo: a link to a task of the first phase is cancelled.
+    onBeforeDependencyAdd: function (gantt, from, to, data) {
+        var node = to,
+            first = gantt.getTaskStore().getRoot().firstChild;
+
+        while (node.parentNode && !node.parentNode.isRoot()) {
+            node = node.parentNode;
+        }
+
+        MyApp.view.demo.EventLog.log('beforedependencyadd', [gantt, from.get('name') + ' > ' + to.get('name')]);
+
+        if (this.noLinksIntoFirst && node === first) {
+            this.lookup('info').setHtml('The link was cancelled in <b>beforedependencyadd</b>: no links into the first phase.');
+
+            return false;
+        }
+    },
+
+    logDependency: function (name, gantt, link, changes) {
+        var store = gantt.getTaskStore(),
+            from = store.getNodeById(link.get('from')),
+            to = store.getNodeById(link.get('to'));
+
+        MyApp.view.demo.EventLog.log(name, [gantt, (from ? from.get('name') : '?') + ' > ' +
+            (to ? to.get('name') : '?') + ', lag ' + link.get('lag') + (changes ? ' ' + Ext.encode(changes) : '')]);
+    },
+
+    onDependencyAdd: function (gantt, link) {
+        this.logDependency('dependencyadd', gantt, link);
+    },
+
+    onDependencyRemove: function (gantt, link) {
+        this.logDependency('dependencyremove', gantt, link);
+    },
+
+    onDependencyChange: function (gantt, link, changes) {
+        this.logDependency('dependencychange', gantt, link, changes);
+    },
+
+    onDependencyReject: function (gantt, from, to, message) {
+        MyApp.view.demo.EventLog.log('dependencyreject', [gantt, message]);
+    },
+
+    onDependencySelect: function (gantt, link) {
+        MyApp.view.demo.EventLog.log('dependencyselect', [gantt, link ? 'a link' : '(none)']);
+    },
+
+    // ---------------------------------------------------------------------------------------
     // Changes of the tasks
 
     onBeforeTaskChange: function (gantt, task, changes) {
