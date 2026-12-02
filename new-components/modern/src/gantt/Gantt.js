@@ -34,6 +34,8 @@ Ext.define('NC.gantt.Gantt', {
         'Ext.field.Text',
         'Ext.grid.column.Date',
         'Ext.grid.plugin.CellEditing',
+        'Ext.menu.Menu',
+        'Ext.MessageBox',
         'Ext.panel.Resizer',
         'NC.gantt.Timeline'
     ],
@@ -121,6 +123,28 @@ Ext.define('NC.gantt.Gantt', {
         tree.on('selectionchange', function (view, records) {
             me.onGanttTreeSelect(records && records[0] || null);
         });
+
+        // The menu of a row (the context menu key opens it too).
+        tree.on('childcontextmenu', function (view, location) {
+            if (!me.getReadOnly() && location.record) {
+                location.event.stopEvent();
+                me.showGanttTaskMenu(location.record, location.event.getXY());
+            }
+        });
+    },
+
+    // A menu of `{ text, handler }` items at a place of the page.
+    showGanttMenu: function (items, xy) {
+        var me = this;
+
+        Ext.destroy(me.ganttMenu);
+
+        me.ganttMenu = Ext.create({
+            xtype: 'menu',
+            items: items
+        });
+
+        me.ganttMenu.showAt(xy[0], xy[1]);
     },
 
     // The height of the rows and of the header, with a style sheet (the grid measures its rows once and

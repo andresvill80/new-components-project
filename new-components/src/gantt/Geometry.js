@@ -172,16 +172,51 @@ Ext.define('NC.gantt.Geometry', {
     },
 
     /**
-     * Finds what is under a point: the progress handle of a bar, the grip at the end of a bar, or the
-     * body of a bar or of a milestone. A summary cannot be edited, so it is never found.
+     * Gets the handle that a link is dragged from: a small circle just after the end of a bar or of a
+     * milestone.
+     * @param {Object} shape The shape of a bar or of a milestone.
+     * @return {Object} `{ x, y, r }`
+     */
+    getLinkHandle: function (shape) {
+        return { x: shape.right + 8, y: shape.cy, r: 4 };
+    },
+
+    /**
+     * Gets how far a point is from a route (the nearest of its segments).
+     * @param {Number[][]} route The points of the route, `[x, y]` each.
+     * @param {Number} x
+     * @param {Number} y
+     * @return {Number} Pixels.
+     */
+    getRouteDistance: function (route, x, y) {
+        var best = Infinity,
+            i, a, b, dx, dy, t, px, py;
+
+        for (i = 0; i < route.length - 1; i++) {
+            a = route[i];
+            b = route[i + 1];
+            dx = b[0] - a[0];
+            dy = b[1] - a[1];
+            t = dx || dy ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))) : 0;
+            px = a[0] + t * dx;
+            py = a[1] + t * dy;
+            best = Math.min(best, Math.sqrt((x - px) * (x - px) + (y - py) * (y - py)));
+        }
+
+        return best;
+    },
+
+    /**
+     * Finds what is under a point: the link handle or the progress handle of a bar, the grip at the end
+     * of a bar, or the body of a bar or of a milestone. A summary cannot be edited, so it is never found.
      *
      * @param {Object[]} shapes The shapes of the bars that are in view (see {@link #getShape}).
      * @param {Number} x
      * @param {Number} y
      * @param {Function} [showHandle] Called with a shape; `true` if the progress handle of that bar is
      * shown (so it can be taken). Without it no handle is found.
-     * @return {Object} `{ mode, shape }` with `mode` being `'progress'`, `'resize'` or `'move'`, or
-     * `null` if there is nothing.
+     * @return {Object} `{ mode, shape }` with `mode` being `'link'`, `'progress'`, `'resize'` or
+     * `'move'`, or `null` if there is nothing.
      */
     hitTest: function (shapes, x, y, showHandle) {
         var me = this,
@@ -192,6 +227,16 @@ Ext.define('NC.gantt.Geometry', {
 
             if (shape.kind === 'summary') {
                 return;
+            }
+
+            if (showHandle && showHandle(shape)) {
+                handle = me.getLinkHandle(shape);
+
+                if (Math.abs(x - handle.x) <= handle.r + 3 && Math.abs(y - handle.y) <= handle.r + 3) {
+                    found = { mode: 'link', shape: shape };
+
+                    return false;
+                }
             }
 
             if (shape.kind === 'bar' && showHandle && showHandle(shape)) {

@@ -72,7 +72,11 @@ Ext.define('MyApp.view.demo.GanttDemo', {
                 'the right end of a bar to change its days, and drag the little triangle under a bar to ' +
                 'set its progress (Esc gives the drag up). Double click a name, a start, the days or the ' +
                 '% done in the tree to edit them; an empty start takes the constraint away. The PERT chart ' +
-                'below follows every change.'),
+                'below follows every change. <b>Links:</b> select or point at a bar and drag from the ' +
+                'circle at its end to another bar (green: it can be made, red: it would make a loop, or the ' +
+                'link is there already, or it goes to a summary). Click a link to select it: Delete removes ' +
+                'it, a double click or the right click menu changes its lag. Right click a row of the tree ' +
+                'for "Add predecessor...".'),
             {
                 xtype: 'toolbar',
                 enableOverflow: true,
@@ -139,6 +143,21 @@ Ext.define('MyApp.view.demo.GanttDemo', {
                 }, {
                     text: 'Clear the constraint of the selected task',
                     handler: 'onClearConstraint'
+                }, '-', {
+                    text: 'Add a predecessor to the selected task',
+                    handler: 'onAddPredecessor'
+                }, {
+                    text: 'Try to make a loop with the selected task',
+                    handler: 'onTryLoop'
+                }, {
+                    text: 'Edit the lag of the selected link',
+                    handler: 'onEditLag'
+                }, {
+                    text: 'Delete the selected link',
+                    handler: 'onDeleteLink'
+                }, {
+                    text: 'No links into the first phase on / off',
+                    handler: 'onToggleLinkRule'
                 }]
             },
             {
@@ -167,7 +186,13 @@ Ext.define('MyApp.view.demo.GanttDemo', {
                     schedulechange: 'onSchedule',
                     zoomchange: 'onZoomChange',
                     beforetaskchange: 'onBeforeTaskChange',
-                    taskchange: 'onTaskChange'
+                    taskchange: 'onTaskChange',
+                    beforedependencyadd: 'onBeforeDependencyAdd',
+                    dependencyadd: 'onDependencyAdd',
+                    dependencyremove: 'onDependencyRemove',
+                    dependencychange: 'onDependencyChange',
+                    dependencyreject: 'onDependencyReject',
+                    dependencyselect: 'onDependencySelect'
                 }
             }
         ];

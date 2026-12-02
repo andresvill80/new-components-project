@@ -88,6 +88,52 @@ Ext.define('NC.gantt.Timeline', {
      */
 
     /**
+     * @event linkcreate
+     * Fires when the user lets go of a link that was dragged from the end of a bar over another bar
+     * (also when the link cannot be made: the one that listens checks it). Nothing is created here: the
+     * one that listens does it.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Task} from The task that the link starts at.
+     * @param {NC.schedule.Task} to The task that it was let go over.
+     */
+
+    /**
+     * @event linkselect
+     * Fires when the user clicks a link, or clicks away from the selected one.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Dependency} link The link, or `null`.
+     */
+
+    /**
+     * @event linkedit
+     * Fires when the user double clicks a link.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Dependency} link The link.
+     */
+
+    /**
+     * @event linkmenu
+     * Fires when the user right clicks a link.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Dependency} link The link.
+     * @param {Number[]} xy Where, on the page.
+     */
+
+    /**
+     * @event linkdelete
+     * Fires when the user presses Delete or Backspace with a link selected.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Dependency} link The link.
+     */
+
+    /**
+     * @event linkpick
+     * Fires, while {@link #pickText} is set, when the user clicks a bar.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Task} task The task.
+     */
+
+    /**
      * @property {Number} scrollbarHeight
      * Room kept at the bottom for the horizontal scrollbar.
      */
@@ -206,10 +252,33 @@ Ext.define('NC.gantt.Timeline', {
          * `true` to make a bar that is moved start on a working day (the nearest one in the direction
          * of the move). With `false` it can be put on any day.
          */
-        snapToDay: true
+        snapToDay: true,
+
+        /**
+         * @cfg {String/Number} selectedLinkId
+         * The id of the link (a record of the dependency store) that is selected: it is drawn thicker.
+         */
+        selectedLinkId: null,
+
+        /**
+         * @cfg {Function} linkValidator
+         * Called with the two records of a link that is being dragged (`from`, `to`) and returns the
+         * reason why it cannot be made, or `null` if it can. It decides the color of the bar that the
+         * link is over and the text of the tip.
+         */
+        linkValidator: null,
+
+        /**
+         * @cfg {String} pickText
+         * A text to ask for a task ("Click the predecessor..."): while it is set, a click on a bar fires
+         * {@link #event-linkpick} instead of selecting it, and the text is shown over the rows.
+         */
+        pickText: null
     },
 
     tlStyleDefaults: {
+        linkOk: '#2e7d32',
+        linkBad: '#c62828',
         ghostFill: 'rgba(25,118,210,0.35)',
         ghostStroke: '#0d47a1',
         tipFill: '#263238',
@@ -384,6 +453,15 @@ Ext.define('NC.gantt.Timeline', {
         this.requestTimelineDraw();
     },
 
+    updateSelectedLinkId: function () {
+        this.requestTimelineDraw();
+    },
+
+    updatePickText: function (text) {
+        this.setTimelineCursor(text ? 'crosshair' : '');
+        this.requestTimelineDraw();
+    },
+
     // The rows or the links changed: the rows of the links are worked out again.
     onTimelineRows: function () {
         this.tlLinksDirty = true;
@@ -445,9 +523,16 @@ Ext.define('NC.gantt.Timeline', {
 
         me.tlScroller.on('scroll', me.onTimelineScrollerScroll, me);
 
+        // Focusable, so Delete can remove the link that is selected.
+        el.set({ tabIndex: 0 });
+        el.setStyle('outline', 'none');
+
         el.on({
             wheel: me.onTimelineWheel,
             click: me.onTimelineClick,
+            dblclick: me.onTimelineDoubleClick,
+            contextmenu: me.onTimelineContextMenu,
+            keydown: me.onTimelineKey,
             mousedown: me.onTimelinePress,
             touchstart: me.onTimelinePress,
             mousemove: me.onTimelineHover,
@@ -628,6 +713,15 @@ Ext.define('NC.gantt.Timeline', {
         me.tlPressInScrollbar = !!e.getTarget('.nc-gantt-scroller') || e.getY() >= bottom - me.scrollbarHeight;
         me.tlPress = null;
 
+        // The middle button pans the chart in both directions while it is held. The browser's own
+        // autoscroll does not work here: the chart is a canvas, not a scrollable box.
+        if (e.button === 1 && !me.tlPressInScrollbar) {
+            e.preventDefault();
+            me.startTimelinePan(e);
+
+            return;
+        }
+
         if (!me.tlPressInScrollbar && !me.getReadOnly()) {
             xy = e.getXY();
             hit = me.hitTestBar(xy[0] - me.element.getX(), xy[1] - me.element.getY());
@@ -638,6 +732,48 @@ Ext.define('NC.gantt.Timeline', {
         }
 
         me.tlPress = hit ? { hit: hit, xy: e.getXY() } : null;
+    },
+
+    startTimelinePan: function (e) {
+        var me = this;
+
+        me.stopTimelinePan();
+        me.tlPan = e.getXY();
+        me.setTimelineCursor('grabbing');
+        Ext.getDoc().on({
+            mousemove: me.onTimelinePanMove,
+            mouseup: me.stopTimelinePan,
+            scope: me
+        });
+    },
+
+    onTimelinePanMove: function (e) {
+        var me = this,
+            xy = e.getXY();
+
+        if (me.tlPan) {
+            me.setTimelineScrollLeft(me.scrollLeft - (xy[0] - me.tlPan[0]));
+
+            if (xy[1] !== me.tlPan[1]) {
+                me.fireEvent('verticalscroll', me, me.tlPan[1] - xy[1]);
+            }
+
+            me.tlPan = xy;
+        }
+    },
+
+    stopTimelinePan: function () {
+        var me = this;
+
+        if (me.tlPan) {
+            me.tlPan = null;
+            me.setTimelineCursor('');
+            Ext.getDoc().un({
+                mousemove: me.onTimelinePanMove,
+                mouseup: me.stopTimelinePan,
+                scope: me
+            });
+        }
     },
 
     /**
@@ -666,6 +802,38 @@ Ext.define('NC.gantt.Timeline', {
         return id === String(this.getSelectedId()) || id === String(this.tlHoverId);
     },
 
+    getModeCursor: function (mode) {
+        return mode === 'resize' ? 'ew-resize' : (mode === 'progress' ? 'col-resize' : (mode === 'link' ? 'crosshair' : 'move'));
+    },
+
+    /**
+     * Finds the link that is at a point (the routes of the links that were drawn last).
+     * @param {Number} x From the left of the timeline.
+     * @param {Number} y From the top of the timeline.
+     * @return {Object} `{ link, route }` (`link` is the record), or `null`.
+     * @private
+     */
+    hitLink: function (x, y) {
+        var me = this,
+            best = null,
+            nearest = 5;
+
+        if (me.getReadOnly() || y < me.getHeaderHeight()) {
+            return null;
+        }
+
+        Ext.Array.each(me.tlRoutes || [], function (item) {
+            var distance = NC.gantt.Geometry.getRouteDistance(item.route, x, y);
+
+            if (distance <= nearest) {
+                nearest = distance;
+                best = item;
+            }
+        });
+
+        return best;
+    },
+
     setTimelineCursor: function (cursor) {
         var me = this;
 
@@ -687,7 +855,7 @@ Ext.define('NC.gantt.Timeline', {
         xy = e.getXY();
         hit = me.hitTestBar(xy[0] - me.element.getX(), xy[1] - me.element.getY());
         id = hit ? hit.shape.record.getId() : null;
-        cursor = !hit ? '' : (hit.mode === 'resize' ? 'ew-resize' : (hit.mode === 'progress' ? 'col-resize' : 'move'));
+        cursor = hit ? me.getModeCursor(hit.mode) : (me.getPickText() ? 'crosshair' : (me.hitLink(xy[0] - me.element.getX(), xy[1] - me.element.getY()) ? 'pointer' : ''));
 
         me.setTimelineCursor(cursor);
 
@@ -779,7 +947,7 @@ Ext.define('NC.gantt.Timeline', {
             hit = press && press.hit,
             shape, record;
 
-        if (me.tlPressInScrollbar) {
+        if (me.tlPressInScrollbar || me.tlPan) {
             return;
         }
 
@@ -799,7 +967,7 @@ Ext.define('NC.gantt.Timeline', {
                 origin: { start: record.get('start'), end: record.get('end'), duration: record.get('duration'), percent: record.get('percentDone') || 0 }
             };
 
-            me.setTimelineCursor(hit.mode === 'resize' ? 'ew-resize' : (hit.mode === 'progress' ? 'col-resize' : 'move'));
+            me.setTimelineCursor(me.getModeCursor(hit.mode));
 
             // Esc gives the edit up.
             Ext.getDoc().on('keydown', me.onTimelineEditKey, me);
@@ -836,6 +1004,12 @@ Ext.define('NC.gantt.Timeline', {
             return;
         }
 
+        if (edit.mode === 'link') {
+            me.updateLinkEdit(edit, x, xy[1] - me.element.getY());
+
+            return;
+        }
+
         if (edit.mode === 'move') {
             days = Math.round((xy[0] - edit.pressX) / dayWidth);
             edit.start = me.snapDate(Ext.Date.add(origin.start, Ext.Date.DAY, days), days);
@@ -862,7 +1036,7 @@ Ext.define('NC.gantt.Timeline', {
         var me = this,
             origin = edit.origin;
 
-        if (edit.cancelled) {
+        if (edit.cancelled || edit.mode === 'link') {
             return null;
         }
 
@@ -920,6 +1094,11 @@ Ext.define('NC.gantt.Timeline', {
             if (changes) {
                 me.fireEvent('taskedit', me, edit.record, changes);
             }
+
+            // A link that cannot be made is told too: the one that listens says why.
+            if (edit.mode === 'link' && !edit.cancelled && edit.hover) {
+                me.fireEvent('linkcreate', me, edit.record, edit.hover);
+            }
         }
 
         Ext.defer(function () {
@@ -932,7 +1111,7 @@ Ext.define('NC.gantt.Timeline', {
             xy = me.getSurface('main').getEventXY(e),
             hh = me.getHeaderHeight(),
             store = me.getTaskStore(),
-            row, record;
+            row, record, link;
 
         if (me.tlJustDragged || !store || xy[1] < hh) {
             return;
@@ -941,9 +1120,106 @@ Ext.define('NC.gantt.Timeline', {
         row = Math.floor((xy[1] - hh + me.scrollTop) / me.getRowHeight());
         record = row >= 0 && row < store.getCount() ? store.getAt(row) : null;
 
+        // Asked for a task (to link to): the click is the answer.
+        if (me.getPickText()) {
+            if (record) {
+                me.fireEvent('linkpick', me, record);
+            }
+
+            return;
+        }
+
+        // A link, if the click is not on a bar.
+        link = me.hitTestBar(xy[0], xy[1]) ? null : me.hitLink(xy[0], xy[1]);
+
+        if (link) {
+            me.element.focus();
+            me.fireEvent('linkselect', me, link.link);
+
+            return;
+        }
+
+        if (me.getSelectedLinkId() !== null && me.getSelectedLinkId() !== undefined) {
+            me.fireEvent('linkselect', me, null);
+        }
+
         if (record) {
             me.fireEvent('rowselect', me, record);
         }
+    },
+
+    onTimelineDoubleClick: function (e) {
+        var me = this,
+            xy = e.getXY(),
+            x = xy[0] - me.element.getX(),
+            y = xy[1] - me.element.getY(),
+            link = me.hitTestBar(x, y) ? null : me.hitLink(x, y);
+
+        if (link) {
+            me.fireEvent('linkedit', me, link.link);
+        }
+    },
+
+    onTimelineContextMenu: function (e) {
+        var me = this,
+            xy = e.getXY(),
+            x = xy[0] - me.element.getX(),
+            y = xy[1] - me.element.getY(),
+            link = me.hitTestBar(x, y) ? null : me.hitLink(x, y);
+
+        if (link) {
+            e.stopEvent();
+            me.fireEvent('linkselect', me, link.link);
+            me.fireEvent('linkmenu', me, link.link, xy);
+        }
+    },
+
+    // Delete (or Backspace) removes the link that is selected, and Esc selects nothing.
+    onTimelineKey: function (e) {
+        var me = this,
+            id = me.getSelectedLinkId(),
+            store = me.getDependencyStore(),
+            link = id !== null && id !== undefined && store ? store.getById(id) : null,
+            key = e.getKey();
+
+        if (!link || me.getReadOnly()) {
+            return;
+        }
+
+        if (key === e.DELETE || key === e.BACKSPACE) {
+            e.stopEvent();
+            me.fireEvent('linkdelete', me, link);
+        }
+        else if (key === e.ESC) {
+            me.fireEvent('linkselect', me, null);
+        }
+    },
+
+    // A link is dragged: the bar that is under the pointer is the one it would go to, and the mixin's
+    // validator says whether it could.
+    updateLinkEdit: function (edit, x, y) {
+        var me = this,
+            validator = me.getLinkValidator(),
+            target = null,
+            hh = me.getHeaderHeight(),
+            row, record, store = me.getTaskStore();
+
+        edit.pointer = [x, y];
+
+        row = Math.floor((y - hh + me.scrollTop) / me.getRowHeight());
+        record = y >= hh && row >= 0 && row < store.getCount() ? store.getAt(row) : null;
+
+        if (record && record !== edit.record) {
+            target = record;
+        }
+
+        // The reason is asked once for each task that the pointer goes over.
+        if (target !== edit.hover) {
+            edit.hover = target;
+            edit.message = target && validator ? validator(edit.record, target) : null;
+        }
+
+        me.requestTimelineDraw();
     },
 
     // ---------------------------------------------------------------------------------------
@@ -971,6 +1247,7 @@ Ext.define('NC.gantt.Timeline', {
         me.drawTimelineLinks(surface, state);
         me.drawTimelineBars(surface, state);
         me.drawTimelineEdit(surface, state);
+        me.drawTimelineBanner(surface, state);
         me.drawTimelineHeader(surface, state);
 
         surface.setDirty(true);
@@ -1190,7 +1467,7 @@ Ext.define('NC.gantt.Timeline', {
                 toRow = rowFor(to);
 
             if (link.get('type') === 'FS' && fromRow !== undefined && toRow !== undefined && fromRow !== toRow) {
-                list.push({ from: from, to: to, fromRow: fromRow, toRow: toRow, lag: link.get('lag') || 0 });
+                list.push({ from: from, to: to, fromRow: fromRow, toRow: toRow, lag: link.get('lag') || 0, record: link });
             }
         });
 
@@ -1203,8 +1480,11 @@ Ext.define('NC.gantt.Timeline', {
             styles = state.styles,
             critical = me.getShowCriticalPath(),
             result = state.result,
-            paths = { normal: '', hot: '' },
-            heads = { normal: '', hot: '' };
+            paths = { normal: '', hot: '', selected: '' },
+            heads = { normal: '', hot: '', selected: '' },
+            selectedId = me.getSelectedLinkId();
+
+        me.tlRoutes = [];
 
         if (me.tlLinksDirty || me.tlLinksCount !== state.count) {
             me.tlLinks = me.buildTimelineLinks(state);
@@ -1240,12 +1520,22 @@ Ext.define('NC.gantt.Timeline', {
             hot = !!(critical && info && info[link.from] && info[link.to] && info[link.from].critical &&
                 info[link.to].critical && info[link.to].esIndex === info[link.from].efIndex + link.lag);
 
-            paths[hot ? 'hot' : 'normal'] += geometry.toPath(route) + ' ';
-            heads[hot ? 'hot' : 'normal'] += geometry.getArrow(route[route.length - 1]) + ' ';
+            // The link that is selected is drawn on its own, thicker.
+            if (selectedId !== null && selectedId !== undefined && link.record && String(link.record.getId()) === String(selectedId)) {
+                hot = 'selected';
+            }
+            else {
+                hot = hot ? 'hot' : 'normal';
+            }
+
+            me.tlRoutes.push({ link: link.record, route: route });
+
+            paths[hot] += geometry.toPath(route) + ' ';
+            heads[hot] += geometry.getArrow(route[route.length - 1]) + ' ';
         });
 
-        Ext.Array.each(['normal', 'hot'], function (kind) {
-            var color = kind === 'hot' ? styles.criticalLink : styles.link;
+        Ext.Array.each(['normal', 'hot', 'selected'], function (kind) {
+            var color = kind === 'hot' ? styles.criticalLink : (kind === 'selected' ? styles.selected : styles.link);
 
             if (paths[kind]) {
                 surface.add({
@@ -1253,7 +1543,7 @@ Ext.define('NC.gantt.Timeline', {
                     path: paths[kind],
                     fillStyle: 'none',
                     strokeStyle: color,
-                    lineWidth: kind === 'hot' ? 1.8 : 1.2,
+                    lineWidth: kind === 'selected' ? 3 : (kind === 'hot' ? 1.8 : 1.2),
                     zIndex: 5
                 });
                 surface.add({
@@ -1291,9 +1581,15 @@ Ext.define('NC.gantt.Timeline', {
             edit = me.tlEdit,
             styles = state.styles,
             axis = me.axis,
-            row, rowTop, left, right, shape, text, width, tipX, tipY, kind, origin;
+            row, rowTop, left, right, shape, text, tipX, kind, origin;
 
         if (!edit || edit.cancelled || !edit.origin.start) {
+            return;
+        }
+
+        if (edit.mode === 'link') {
+            me.drawTimelineLinkEdit(surface, state, edit);
+
             return;
         }
 
@@ -1369,9 +1665,15 @@ Ext.define('NC.gantt.Timeline', {
             tipX = (shape.left + shape.right) / 2;
         }
 
-        width = Math.ceil(Ext.draw.TextMeasurer.measureText(text, '11px ' + styles.fontFamily).width) + 16;
-        tipX = Math.max(2, Math.min(state.width - width - 2, tipX - width / 2));
-        tipY = rowTop - 24;
+        me.addTimelineTip(surface, state, text, tipX, rowTop, styles.tipFill);
+    },
+
+    // A tip over a row (under it if there is no room above), centered on an x.
+    addTimelineTip: function (surface, state, text, centerX, rowTop, fill) {
+        var styles = state.styles,
+            width = Math.ceil(Ext.draw.TextMeasurer.measureText(text, '11px ' + styles.fontFamily).width) + 16,
+            tipX = Math.max(2, Math.min(state.width - width - 2, centerX - width / 2)),
+            tipY = rowTop - 24;
 
         // Not under the header: below the row then.
         if (tipY < state.headerHeight + 2) {
@@ -1385,7 +1687,7 @@ Ext.define('NC.gantt.Timeline', {
             width: width,
             height: 20,
             radius: 3,
-            fillStyle: styles.tipFill,
+            fillStyle: fill,
             zIndex: 30
         });
         surface.add({
@@ -1399,6 +1701,90 @@ Ext.define('NC.gantt.Timeline', {
             textBaseline: 'middle',
             fillStyle: styles.tipText,
             zIndex: 31
+        });
+    },
+
+    // The link that is being dragged: a line from the handle to the pointer, and a frame on the bar that
+    // is under it (green if the link can be made, red if not, with the reason in a tip).
+    drawTimelineLinkEdit: function (surface, state, edit) {
+        var me = this,
+            styles = state.styles,
+            from = state.store.indexOf(edit.record),
+            to = edit.hover ? state.store.indexOf(edit.hover) : -1,
+            shape = from >= 0 ? me.getRowShape(state, from) : null,
+            target = to >= 0 ? me.getRowShape(state, to) : null,
+            handle, rowTop, color, text, pointer = edit.pointer;
+
+        if (!shape || !pointer) {
+            return;
+        }
+
+        handle = NC.gantt.Geometry.getLinkHandle(shape);
+        color = edit.hover ? (edit.message ? styles.linkBad : styles.linkOk) : styles.ghostStroke;
+
+        surface.add({
+            type: 'path',
+            path: 'M' + handle.x + ',' + handle.y + ' L' + pointer[0] + ',' + pointer[1],
+            fillStyle: 'none',
+            strokeStyle: color,
+            lineWidth: 2,
+            lineDash: [5, 3],
+            zIndex: 12
+        });
+
+        if (target) {
+            rowTop = state.headerHeight + to * state.rowHeight - me.scrollTop;
+
+            surface.add({
+                type: 'rect',
+                x: target.left - 3,
+                y: target.top - 3,
+                width: target.width + 6,
+                height: target.height + 6,
+                radius: 3,
+                fillStyle: 'none',
+                strokeStyle: color,
+                lineWidth: 2,
+                zIndex: 12
+            });
+
+            text = edit.message || 'Link to "' + Ext.String.ellipsis(String(edit.hover.get('name') || ''), 30) + '"';
+            me.addTimelineTip(surface, state, text, target.left + target.width / 2, rowTop, edit.message ? styles.linkBad : styles.linkOk);
+        }
+    },
+
+    // The text that asks for a task (see `pickText`).
+    drawTimelineBanner: function (surface, state) {
+        var text = this.getPickText(),
+            width;
+
+        if (!text) {
+            return;
+        }
+
+        width = Math.ceil(Ext.draw.TextMeasurer.measureText(text, '12px ' + state.styles.fontFamily).width) + 20;
+
+        surface.add({
+            type: 'rect',
+            x: 8,
+            y: state.headerHeight + 8,
+            width: width,
+            height: 26,
+            radius: 4,
+            fillStyle: state.styles.tipFill,
+            zIndex: 32
+        });
+        surface.add({
+            type: 'text',
+            text: text,
+            x: 18,
+            y: state.headerHeight + 21,
+            fontSize: 12,
+            fontFamily: state.styles.fontFamily,
+            textAlign: 'left',
+            textBaseline: 'middle',
+            fillStyle: state.styles.tipText,
+            zIndex: 33
         });
     },
 
@@ -1419,7 +1805,7 @@ Ext.define('NC.gantt.Timeline', {
             lineWidth = selected ? 2 : 1,
             top = shape.top,
             bottom = shape.top + shape.height,
-            name;
+            name, handleShown, handle;
 
         if (shape.kind === 'milestone') {
             surface.add({
@@ -1481,7 +1867,7 @@ Ext.define('NC.gantt.Timeline', {
                 });
             }
 
-            // The handle that sets the progress, on the bar that is selected or under the mouse.
+            // The handle that sets the progress (see below for the one that links).
             if (!me.getReadOnly() && me.isHandleShown(record)) {
                 surface.add({
                     type: 'path',
@@ -1494,13 +1880,31 @@ Ext.define('NC.gantt.Timeline', {
             }
         }
 
+        // The handle that a link is dragged from, at the end of the bar that is selected or under the mouse.
+        handleShown = !me.getReadOnly() && shape.kind !== 'summary' && me.isHandleShown(record);
+
+        if (handleShown) {
+            handle = NC.gantt.Geometry.getLinkHandle(shape);
+
+            surface.add({
+                type: 'circle',
+                cx: handle.x,
+                cy: handle.y,
+                r: handle.r,
+                fillStyle: '#ffffff',
+                strokeStyle: styles.selected,
+                lineWidth: 2,
+                zIndex: 9
+            });
+        }
+
         if (me.getShowLabels() && state.dayWidth >= 8) {
             name = record.get('name');
 
             surface.add({
                 type: 'text',
                 text: Ext.String.ellipsis(String(name || ''), 32),
-                x: shape.right + 6,
+                x: shape.right + (handleShown ? 20 : 6),
                 y: shape.cy,
                 fontSize: 11,
                 fontFamily: styles.fontFamily,
@@ -1592,6 +1996,8 @@ Ext.define('NC.gantt.Timeline', {
 
     doDestroy: function () {
         var me = this;
+
+        me.stopTimelinePan();
 
         if (me.tlEdit) {
             Ext.getDoc().un('keydown', me.onTimelineEditKey, me);

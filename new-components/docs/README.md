@@ -17,4 +17,4 @@ One page per component, added as each phase finishes.
 | Kanban Board | [kanban.md](kanban.md) |
 | Scheduling core (no UI) | [scheduling-core.md](scheduling-core.md) |
 | PERT Chart | [pert-chart.md](pert-chart.md) |
-| Gantt Chart (stages 1 and 2: read, edit) | [gantt.md](gantt.md) |
+| Gantt Chart (stages 1 to 3: read, edit, link) | [gantt.md](gantt.md) |

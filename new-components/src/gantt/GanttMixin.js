@@ -29,7 +29,8 @@ Ext.define('NC.gantt.GanttMixin', {
         'Ext.data.StoreManager',
         'Ext.util.CSS',
         'NC.gantt.Timeline',
-        'NC.schedule.Scheduler'
+        'NC.schedule.Scheduler',
+        'NC.schedule.Validator'
     ],
 
     /**
@@ -65,6 +66,57 @@ Ext.define('NC.gantt.GanttMixin', {
      * @param {NC.gantt.Gantt} gantt This chart.
      * @param {NC.schedule.Task} task The task.
      * @param {Object} changes The fields that changed, as they were set.
+     */
+
+    /**
+     * @event beforedependencyadd
+     * Fires before a link is added (dragged from the bar of a task to another one, from the menu of a
+     * task, or with {@link #addDependency}). Return `false` to not add it. Only links that the validator
+     * accepts get here.
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Task} from The task that the link starts at.
+     * @param {NC.schedule.Task} to The task that it goes to.
+     * @param {Object} data The fields of the new link: `from`, `to`, `type` and `lag`. The listener can
+     * change the lag.
+     */
+
+    /**
+     * @event dependencyadd
+     * Fires after a link was added to the dependency store.
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Dependency} dependency The new link.
+     */
+
+    /**
+     * @event dependencyremove
+     * Fires after a link was removed (Delete, the menu of a link, or {@link #removeDependency}).
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Dependency} dependency The link that was removed.
+     */
+
+    /**
+     * @event dependencychange
+     * Fires after the lag of a link was changed.
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Dependency} dependency The link.
+     * @param {Object} changes `{ lag }`.
+     */
+
+    /**
+     * @event dependencyreject
+     * Fires when a link cannot be made: it would make a loop, it is there already, or it goes to or from
+     * a summary.
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Task} from The task that the link would start at.
+     * @param {NC.schedule.Task} to The task that it would go to.
+     * @param {String} message Why.
+     */
+
+    /**
+     * @event dependencyselect
+     * Fires when a link is selected (by a click on it), or when the selection is cleared.
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Dependency} dependency The link, or `null`.
      */
 
     /**
@@ -161,6 +213,13 @@ Ext.define('NC.gantt.GanttMixin', {
          * start a task on a day that is not worked.
          */
         snapToDay: true,
+
+        /**
+         * @cfg {Boolean} showDependencyErrors
+         * `true` to show a message with the reason when a link cannot be made (a loop, for example). The
+         * {@link #event-dependencyreject} event fires either way.
+         */
+        showDependencyErrors: true,
 
         /**
          * @cfg {Boolean} autoSchedule
@@ -331,7 +390,14 @@ Ext.define('NC.gantt.GanttMixin', {
             styles: me.getStyles(),
             readOnly: me.getReadOnly(),
             snapToDay: me.getSnapToDay(),
+            linkValidator: Ext.bind(me.validateDependency, me),
             listeners: {
+                linkcreate: me.onGanttLinkCreate,
+                linkselect: me.onGanttLinkSelect,
+                linkedit: me.onGanttLinkEdit,
+                linkdelete: me.onGanttLinkDelete,
+                linkmenu: me.onGanttLinkMenu,
+                linkpick: me.onGanttLinkPick,
                 taskedit: me.onGanttTimelineEdit,
                 rowselect: me.onGanttRowSelect,
                 verticalscroll: me.onGanttVerticalScroll,
@@ -674,6 +740,344 @@ Ext.define('NC.gantt.GanttMixin', {
     },
 
     // ---------------------------------------------------------------------------------------
+    // Dependencies
+
+    getGanttTask: function (task) {
+        return task && task.isModel ? task : this.getTaskStore().getNodeById(task);
+    },
+
+    /**
+     * Tells why a link from one task to another cannot be made (a loop, a summary, a link that is there
+     * already), using `NC.schedule.Validator` on the project with the new link added.
+     * @param {NC.schedule.Task/String/Number} from The task that the link starts at, or its id.
+     * @param {NC.schedule.Task/String/Number} to The task that it goes to, or its id.
+     * @return {String} The reason, or `null` if the link can be made.
+     */
+    validateDependency: function (from, to) {
+        var me = this,
+            validator = NC.schedule.Validator,
+            scheduler = NC.schedule.Scheduler,
+            source = me.getGanttTask(from),
+            target = me.getGanttTask(to),
+            tasks, links, known, errors, found = null;
+
+        if (!source || !target) {
+            return 'Both tasks are needed';
+        }
+
+        tasks = scheduler.readTasks(me.getTaskStore());
+        links = scheduler.readLinks(me.getDependencyStore());
+
+        // What was wrong already (if anything) is not the fault of the new link.
+        known = {};
+        Ext.Array.each(validator.validate(tasks, links), function (error) {
+            known[error.message] = true;
+        });
+
+        links.push({ fromKey: String(source.getId()), toKey: String(target.getId()), type: 'FS', lag: 0 });
+        errors = validator.validate(tasks, links);
+
+        Ext.Array.each(errors, function (error) {
+            if (!known[error.message]) {
+                found = error.message;
+
+                return false;
+            }
+        });
+
+        return found;
+    },
+
+    /**
+     * Makes a finish-to-start link from one task to another, if the project allows it.
+     * {@link #beforedependencyadd} fires first (and can cancel it or change the lag), then the link is
+     * added, the project is scheduled again and {@link #dependencyadd} fires. A link that the validator
+     * rejects fires {@link #dependencyreject} (and shows the reason if {@link #showDependencyErrors} is
+     * on).
+     *
+     * @param {NC.schedule.Task/String/Number} from The task that the link starts at, or its id.
+     * @param {NC.schedule.Task/String/Number} to The task that it goes to, or its id.
+     * @param {Number} [lag=0] Working days between the end of the first and the start of the second
+     * (negative for an overlap).
+     * @return {NC.schedule.Dependency} The new link, or `null` if it was not made.
+     */
+    addDependency: function (from, to, lag) {
+        var me = this,
+            source = me.getGanttTask(from),
+            target = me.getGanttTask(to),
+            message = me.validateDependency(source, target),
+            data;
+
+        if (message) {
+            me.fireEvent('dependencyreject', me, source, target, message);
+
+            if (me.getShowDependencyErrors()) {
+                Ext.Msg.alert('The link was not made', Ext.String.htmlEncode(message));
+            }
+
+            return null;
+        }
+
+        data = { from: source.getId(), to: target.getId(), type: 'FS', lag: lag || 0 };
+
+        if (me.fireEvent('beforedependencyadd', me, source, target, data) === false) {
+            return null;
+        }
+
+        data = me.getDependencyStore().add(data)[0];
+        me.fireEvent('dependencyadd', me, data);
+        me.selectDependency(data);
+
+        return data;
+    },
+
+    /**
+     * Removes a link.
+     * @param {NC.schedule.Dependency/String/Number} dependency The link, or its id.
+     * @return {Boolean} `true` if it was removed.
+     */
+    removeDependency: function (dependency) {
+        var me = this,
+            store = me.getDependencyStore(),
+            record = dependency && dependency.isModel ? dependency : store.getById(dependency);
+
+        if (!record) {
+            return false;
+        }
+
+        if (me.ganttLinkId === record.getId()) {
+            me.selectDependency(null);
+        }
+
+        store.remove(record);
+        me.fireEvent('dependencyremove', me, record);
+
+        return true;
+    },
+
+    /**
+     * Removes all the links that start or end at a task.
+     * @param {NC.schedule.Task/String/Number} task The task, or its id.
+     * @return {Number} How many were removed.
+     */
+    removeTaskDependencies: function (task) {
+        var me = this,
+            id = String(me.getGanttTask(task).getId()),
+            found = me.getDependencyStore().queryBy(function (link) {
+                return String(link.get('from')) === id || String(link.get('to')) === id;
+            }).getRange();
+
+        Ext.Array.each(found, function (link) {
+            me.removeDependency(link);
+        });
+
+        return found.length;
+    },
+
+    /**
+     * Selects a link (it is drawn thicker); Delete removes it.
+     * @param {NC.schedule.Dependency} dependency The link, or `null` to select none.
+     */
+    selectDependency: function (dependency) {
+        var me = this,
+            id = dependency ? dependency.getId() : null;
+
+        if (id !== me.ganttLinkId) {
+            me.ganttLinkId = id;
+            me.ganttTimeline.setSelectedLinkId(id);
+            me.fireEvent('dependencyselect', me, dependency || null);
+        }
+    },
+
+    /**
+     * Gets the link that is selected.
+     * @return {NC.schedule.Dependency} `null` if there is none.
+     */
+    getSelectedDependency: function () {
+        var id = this.ganttLinkId;
+
+        return id === null || id === undefined ? null : this.getDependencyStore().getById(id);
+    },
+
+    /**
+     * Asks for the lag of a link (working days, negative for an overlap) and changes it.
+     * @param {NC.schedule.Dependency} dependency
+     */
+    editDependencyLag: function (dependency) {
+        var me = this,
+            store = me.getTaskStore(),
+            from = store.getNodeById(dependency.get('from')),
+            to = store.getNodeById(dependency.get('to'));
+
+        Ext.Msg.prompt('Lag of the link',
+            'Working days from the end of "' + Ext.String.htmlEncode(from ? from.get('name') : dependency.get('from')) +
+            '" to the start of "' + Ext.String.htmlEncode(to ? to.get('name') : dependency.get('to')) +
+            '" (negative: they overlap)', function (button, text) {
+                var value = Ext.String.trim(String(text));
+
+                if (button !== 'ok' || me.destroyed) {
+                    return;
+                }
+
+                if (!/^-?\d+$/.test(value)) {
+                    Ext.Msg.alert('The lag was not changed', 'The lag has to be a whole number of days.');
+
+                    return;
+                }
+
+                me.applyDependencyLag(dependency, parseInt(value, 10));
+            }, me, false, String(dependency.get('lag')));
+    },
+
+    /**
+     * Changes the lag of a link: {@link #dependencychange} fires and the project is scheduled again.
+     * @param {NC.schedule.Dependency} dependency
+     * @param {Number} lag Working days.
+     */
+    applyDependencyLag: function (dependency, lag) {
+        var me = this;
+
+        if (dependency.get('lag') !== lag) {
+            dependency.set('lag', lag);
+            me.fireEvent('dependencychange', me, dependency, { lag: lag });
+        }
+    },
+
+    // ---- What the timeline tells
+
+    // A link was dragged from the end of a bar and let go over another one.
+    onGanttLinkCreate: function (timeline, from, to) {
+        this.addDependency(from, to);
+    },
+
+    onGanttLinkSelect: function (timeline, dependency) {
+        this.selectDependency(dependency);
+    },
+
+    onGanttLinkEdit: function (timeline, dependency) {
+        this.selectDependency(dependency);
+        this.editDependencyLag(dependency);
+    },
+
+    onGanttLinkDelete: function (timeline, dependency) {
+        this.removeDependency(dependency);
+    },
+
+    onGanttLinkMenu: function (timeline, dependency, xy) {
+        var me = this;
+
+        if (!me.getReadOnly()) {
+            me.showGanttMenu([{
+                text: 'Edit the lag...',
+                handler: function () {
+                    me.editDependencyLag(dependency);
+                }
+            }, {
+                text: 'Delete the link',
+                handler: function () {
+                    me.removeDependency(dependency);
+                }
+            }], xy);
+        }
+    },
+
+    // The menu of a task of the tree. Also what the context menu key opens, so linking can be done
+    // without the mouse.
+    showGanttTaskMenu: function (task, xy) {
+        var me = this;
+
+        if (me.getReadOnly() || !task) {
+            return;
+        }
+
+        me.showGanttMenu([{
+            text: 'Add predecessor...',
+            handler: function () {
+                me.startLinkFrom(task, 'predecessor');
+            }
+        }, {
+            text: 'Add successor...',
+            handler: function () {
+                me.startLinkFrom(task, 'successor');
+            }
+        }, {
+            text: 'Remove all the links of this task',
+            handler: function () {
+                me.removeTaskDependencies(task);
+            }
+        }], xy);
+    },
+
+    // ---- Picking the other task
+
+    /**
+     * Asks the user to click the other task of a link: a message is shown over the timeline, and the
+     * next click on a bar or on a row of the tree makes the link. Esc gives it up.
+     * @param {NC.schedule.Task/String/Number} task The task that has the link.
+     * @param {String} role What the task that is picked is to it: `'predecessor'` (the link goes from the
+     * picked task to this one) or `'successor'`.
+     */
+    startLinkFrom: function (task, role) {
+        var me = this,
+            record = me.getGanttTask(task);
+
+        if (!record) {
+            return;
+        }
+
+        me.cancelLink();
+        me.ganttPick = { task: record, role: role };
+        me.ganttTimeline.setPickText('Click the ' + role + ' of "' + Ext.String.ellipsis(String(record.get('name') || ''), 30) +
+            '" (Esc cancels)');
+        Ext.getDoc().on('keydown', me.onGanttPickKey, me);
+    },
+
+    /**
+     * Gives up the picking that {@link #startLinkFrom} started.
+     */
+    cancelLink: function () {
+        var me = this;
+
+        if (me.ganttPick) {
+            me.ganttPick = null;
+            Ext.getDoc().un('keydown', me.onGanttPickKey, me);
+
+            if (me.ganttTimeline && !me.ganttTimeline.destroyed) {
+                me.ganttTimeline.setPickText(null);
+            }
+        }
+    },
+
+    onGanttPickKey: function (e) {
+        if (e.getKey() === e.ESC) {
+            this.cancelLink();
+        }
+    },
+
+    // The task that was picked: the link is made, and the picking is over.
+    completeGanttPick: function (other) {
+        var me = this,
+            pick = me.ganttPick;
+
+        if (!pick || other === pick.task) {
+            return;
+        }
+
+        me.cancelLink();
+
+        if (pick.role === 'predecessor') {
+            me.addDependency(other, pick.task);
+        }
+        else {
+            me.addDependency(pick.task, other);
+        }
+    },
+
+    onGanttLinkPick: function (timeline, task) {
+        this.completeGanttPick(task);
+    },
+
+    // ---------------------------------------------------------------------------------------
     // Selection
 
     /**
@@ -701,6 +1105,11 @@ Ext.define('NC.gantt.GanttMixin', {
 
         me.ganttTimeline.setSelectedId(record ? record.getId() : null);
         me.fireEvent('taskselect', me, record || null);
+
+        // Asked for the other task of a link: a row of the tree is an answer too.
+        if (me.ganttPick && record) {
+            me.completeGanttPick(record);
+        }
     },
 
     // A bar or a row of the timeline was clicked.
@@ -814,6 +1223,9 @@ Ext.define('NC.gantt.GanttMixin', {
     destroyGantt: function () {
         var me = this;
 
+        me.cancelLink();
+        Ext.destroy(me.ganttMenu);
+        me.ganttMenu = null;
         me.ganttReady = false;
         Ext.destroy(me.ganttTaskListeners, me.ganttLinkListeners, me.ganttScrollListener);
         me.ganttTaskListeners = me.ganttLinkListeners = me.ganttScrollListener = null;
@@ -838,6 +1250,9 @@ Ext.define('NC.gantt.GanttMixin', {
     // selectGanttTreeNode(node)        select a task
     // ensureGanttVisible(node)         scroll the tree to a task
     // getGanttEditor(kind)             the editor of a column: kind is 'text', 'date', 'days' or 'percent'
+    // showGanttMenu(items, xy)         show a menu of `{ text, handler }` items at a place of the page
+    //                                  (and call showGanttTaskMenu(task, xy) from the context menu of a
+    //                                  row of the tree)
     //
     // and, to let the cells be edited: ask canEditGanttCell(record, dataIndex) before an edit starts, and
     // when it is done call completeGanttCellEdit(record, dataIndex, value) and stop the editor from
