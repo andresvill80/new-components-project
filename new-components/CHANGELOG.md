@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.0
+- Gantt Chart, stage 2 of 3 (editing): drag a bar to move it (a "start no earlier than" constraint, on a working day), drag its end to change the duration, drag the handle under it to set the progress, with a shadow and a tip while dragging and Esc to give up; edit the name, start, days and % done in the tree (an empty start clears the constraint). Every change goes through the cancelable `beforetaskchange`, then the record, the scheduler and the drawing, and `taskchange` fires after the project was scheduled again. New: `readOnly`, `snapToDay`, `applyTaskChanges`, `moveTask`, `resizeTask`, `clearTaskConstraint`. Same in Classic and Modern.
+
 ## 0.15.0
 - Gantt Chart, stage 1 of 3 (read-only): `nc-gantt`, the tasks of a project in a tree with a timeline of bars and links beside it, for Classic and Modern. The rows stay level while scrolling, opening and closing summaries; the timeline draws only the rows and dates in view; two-row header at four zoom levels (day, week, month, quarter) and a fit to the project; progress, summary and milestone shapes; critical path; weekends and holidays shaded; today line; selection shared with the tree; the project is scheduled by itself when tasks or links change. `NC.gantt.TimeAxis` and `NC.gantt.Geometry` hold the scale and the shapes; `NC.gantt.Timeline` is the same class in both toolkits. `NC.schedule.Fixtures.generateWbs` makes a project with three levels of summaries.
 

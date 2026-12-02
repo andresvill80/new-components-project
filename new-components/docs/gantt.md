@@ -2,7 +2,7 @@
 
 `nc-gantt` shows the tasks of a project as a tree on the left and a timeline on the right, with a bar for every task and the links between them. The two have the same rows and scroll together. It shows what the scheduling core (`NC.schedule`, see [scheduling-core.md](scheduling-core.md)) calculated, and it runs the scheduler itself when the tasks or the links change. Classic and Modern have the same configs, methods and events.
 
-> **Stage 1 of 3: read-only.** This version draws and navigates the project. Editing (moving bars, changing durations, inline editing in the tree) is stage 2, and creating links is stage 3. `readOnly` and the events of those stages (`beforetaskchange`, `taskchange`, `beforedependencyadd`, `dependencyadd`, `dependencyremove`) are not there yet.
+> **Stage 2 of 3: editing.** This version draws and navigates the project, and lets the user change it: drag a bar, drag its end or its progress handle, and edit cells of the tree. Creating links is stage 3; the events of that stage (`beforedependencyadd`, `dependencyadd`, `dependencyremove`) are not there yet.
 
 Classes:
 
@@ -50,6 +50,8 @@ Ext.create('NC.gantt.Gantt', {
 | `showToday` | Boolean | `true` | Draw a line at today. |
 | `showNonWorkingTime` | Boolean | `true` | Shade the days that are not worked (when a day is at least 5 pixels wide). |
 | `showLabels` | Boolean | `true` | Write the name of a task next to its bar when there is room. |
+| `readOnly` | Boolean | `false` | The user cannot drag the bars or edit the cells. The methods (`applyTaskChanges`...) still work, as `setValue` does on a read-only field. |
+| `snapToDay` | Boolean | `true` | A task that is moved starts on a working day (the nearest one in the direction of the move). With `false` it can be put on any day, though the scheduler never starts a task on a day that is not worked. |
 | `autoSchedule` | Boolean | `true` | Run the scheduler (and write the results to the records) when the tasks or the links change. With `false` the chart only draws what the records have. |
 | `treeWidth` | Number | `540` | Width of the tree; the user can drag the splitter. |
 | `styles` | Object | `{}` | The colors of the timeline (see "Styling"). |
@@ -64,6 +66,10 @@ Ext.create('NC.gantt.Gantt', {
 | `scrollToDate(date, center)` | Scroll the timeline so the date is at the left edge, or in the middle. |
 | `scrollToTask(id)` | Open the parents of a task, scroll the tree to it and the timeline to its start. |
 | `selectTask(id)` / `getSelectedTask()` | Select a task (`null` clears it) and read the selection. |
+| `applyTaskChanges(task, changes)` | Change a task (a record or its id): `beforetaskchange` fires (and can cancel), the fields are set, the project is scheduled again, and `taskchange` fires. Returns `false` if it was cancelled. |
+| `moveTask(task, date)` | Make a task start on a date: it gets an `SNET` constraint (snapped to a working day with `snapToDay`). |
+| `resizeTask(task, endDate)` | Change the duration so the task ends on that day (working days from its start). |
+| `clearTaskConstraint(task)` | Take the `SNET` constraint away. |
 | `refresh()` | Schedule and draw now. It happens by itself on changes; call it after a change the chart cannot see (a record changed with `silent: true`). |
 | `getScheduleResult()` | The last result of `NC.schedule.Scheduler.schedule`. |
 | `getTimeline()` | The timeline component. |
@@ -75,6 +81,34 @@ Ext.create('NC.gantt.Gantt', {
 | `taskselect` | `gantt, task` | A task was selected in the tree, by a click on its bar or row, or with `selectTask`. `task` is `null` when the selection is cleared. |
 | `zoomchange` | `gantt, level` | The zoom changed. |
 | `schedulechange` | `gantt, result` | The project was scheduled again. |
+| `beforetaskchange` | `gantt, task, changes` | A task is going to change (a bar was dragged, a cell edited, or `applyTaskChanges` was called). Return `false` to cancel. The listener can adjust `changes`. |
+| `taskchange` | `gantt, task, changes` | A task changed. It fires after the project was scheduled again, so the dates of the task are the new ones. |
+
+`changes` has the fields that change: `name`, `duration`, `percentDone`, or `constraintType` and `constraintDate`.
+
+```javascript
+listeners: {
+    beforetaskchange: function (gantt, task, changes) {
+        if (task.get('locked')) {
+            return false;                  // the change is not made
+        }
+    },
+    taskchange: function (gantt, task, changes) {
+        console.log(task.get('name'), task.get('start'), task.get('end'));
+    }
+}
+```
+
+## Editing
+
+- **Move.** Drag the body of a bar (or a milestone). The task gets a "start no earlier than" constraint (`constraintType: 'SNET'`, `constraintDate`) on the day it was let go; with `snapToDay` that is a working day. The scheduler still starts the task later if what it follows ends later, so a bar may not go where the mouse let it go. Moving a task earlier than it can start does nothing visible, but the constraint stays: clear it with the empty start cell or `clearTaskConstraint`.
+- **Duration.** Drag the right end of a bar: the duration is the working days from the start to the day that the mouse is on, at least one.
+- **Progress.** Drag the small triangle under the end of the filled part of a bar (it shows on the bar that is selected or under the mouse): `percentDone` from 0 to 100.
+- A shadow of the bar and a tip with the new dates (or the progress) show while dragging; the task changes when the bar is let go. `Esc` gives the drag up.
+- **Summary** bars cannot be dragged: their dates come from their children. The right end of a milestone does nothing.
+- **Touch.** A bar has to be selected before it can be dragged, so a finger that scrolls over bars does not move them.
+- **The tree.** Double click (Classic) or double tap (Modern) a cell of the default columns: the name, the start, the days, the % done. The start is not written to the record: it becomes the `SNET` constraint, and an empty start takes the constraint away. A summary can only change its name; a milestone cannot change its days or progress. The end cannot be edited. With your own `columns`, give a column an `editor` (and `editable: true` in Modern) and the edit goes through the chart in the same way.
+- Every change goes through `beforetaskchange`, then the record is updated, the scheduler runs again a moment later (changes that come together run it once), the bars and the tree are drawn again, and `taskchange` fires.
 
 ## How the tree and the timeline stay together
 
@@ -106,7 +140,7 @@ Only what is in view: the rows between the top and the bottom, and the dates bet
 
 ## Styling
 
-A canvas cannot read SASS variables: the colors of the bars are the `styles` config. Any of: `barFill`, `barStroke`, `progressFill`, `criticalFill`, `criticalStroke`, `criticalProgress`, `summaryFill`, `milestoneFill`, `link`, `criticalLink`, `nonWorking`, `today`, `gridLine`, `rowLine`, `selectedRow`, `selected`, `headerFill`, `headerText`, `headerLine`, `text` and `fontFamily`.
+A canvas cannot read SASS variables: the colors of the bars are the `styles` config. Any of: `barFill`, `barStroke`, `progressFill`, `criticalFill`, `criticalStroke`, `criticalProgress`, `summaryFill`, `milestoneFill`, `link`, `criticalLink`, `nonWorking`, `today`, `gridLine`, `rowLine`, `selectedRow`, `selected`, `headerFill`, `headerText`, `headerLine`, `text`, `ghostFill` and `ghostStroke` (the shadow of a bar that is dragged), `tipFill` and `tipText` (the tip) and `fontFamily`.
 
 ```javascript
 styles: { barFill: '#81c784', barStroke: '#2e7d32', progressFill: '#1b5e20' }
@@ -139,7 +173,8 @@ var tasks = project.taskStore, links = project.dependencyStore;
 
 ## Known limitations
 
-- Read-only (stage 1): no editing of dates, durations or links yet.
+- No creating or editing of links yet (stage 3).
+- The timeline does not scroll by itself while a bar is dragged near its edge: scroll first, then drag.
 - Only finish-to-start links; no resources, baselines, undo or printing.
 - The scale is the project plus a margin: tasks that are scheduled outside of it (a constraint far away) are not seen.
 - The tree needs real rows: a tree with `variableHeights`, grouping or filtering that hides rows the store still holds is not supported.

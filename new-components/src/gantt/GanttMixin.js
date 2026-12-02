@@ -24,6 +24,8 @@ Ext.define('NC.gantt.GanttMixin', {
     requires: [
         'Ext.Array',
         'Ext.Function',
+        'Ext.Object',
+        'Ext.String',
         'Ext.data.StoreManager',
         'Ext.util.CSS',
         'NC.gantt.Timeline',
@@ -42,6 +44,27 @@ Ext.define('NC.gantt.GanttMixin', {
      * Fires after the zoom changed.
      * @param {NC.gantt.Gantt} gantt This chart.
      * @param {String} level The zoom level.
+     */
+
+    /**
+     * @event beforetaskchange
+     * Fires before the user (or {@link #applyTaskChanges}) changes a task: a bar was moved, resized or
+     * given another progress, or a cell of the tree was edited. Return `false` to not change it. The
+     * `changes` can be adjusted by the listener.
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Task} task The task.
+     * @param {Object} changes The fields that are going to change, with their new values: `name`,
+     * `duration`, `percentDone`, or `constraintType` and `constraintDate` (a task that is moved, or whose
+     * start is edited, gets a "start no earlier than" constraint; an empty start clears it).
+     */
+
+    /**
+     * @event taskchange
+     * Fires after a task changed, once the project has been scheduled again, so the dates of the task
+     * (and of the others) are the new ones.
+     * @param {NC.gantt.Gantt} gantt This chart.
+     * @param {NC.schedule.Task} task The task.
+     * @param {Object} changes The fields that changed, as they were set.
      */
 
     /**
@@ -125,10 +148,19 @@ Ext.define('NC.gantt.GanttMixin', {
 
         /**
          * @cfg {Boolean} readOnly
-         * `true` to not let the user change anything. (This stage of the chart only shows the project,
-         * so nothing can be changed yet.)
+         * `true` to not let the user change anything: the bars cannot be dragged and the cells of the
+         * tree cannot be edited. {@link #applyTaskChanges} and the other methods still work, as the
+         * `setValue` of a field does.
          */
         readOnly: false,
+
+        /**
+         * @cfg {Boolean} snapToDay
+         * `true` to make a task that is moved start on a working day (the nearest one in the direction
+         * of the move). With `false` it can be put on any day, though the scheduler still does not
+         * start a task on a day that is not worked.
+         */
+        snapToDay: true,
 
         /**
          * @cfg {Boolean} autoSchedule
@@ -245,6 +277,20 @@ Ext.define('NC.gantt.GanttMixin', {
         }
     },
 
+    updateReadOnly: function (value) {
+        if (this.ganttTimeline) {
+            this.ganttTimeline.setReadOnly(value);
+        }
+
+        // The cells of the tree ask whether they can be edited each time (see canEditGanttCell).
+    },
+
+    updateSnapToDay: function (value) {
+        if (this.ganttTimeline) {
+            this.ganttTimeline.setSnapToDay(value);
+        }
+    },
+
     updateStyles: function (styles) {
         if (this.ganttTimeline) {
             this.ganttTimeline.setStyles(styles);
@@ -283,7 +329,10 @@ Ext.define('NC.gantt.GanttMixin', {
             showNonWorkingTime: me.getShowNonWorkingTime(),
             showLabels: me.getShowLabels(),
             styles: me.getStyles(),
+            readOnly: me.getReadOnly(),
+            snapToDay: me.getSnapToDay(),
             listeners: {
+                taskedit: me.onGanttTimelineEdit,
                 rowselect: me.onGanttRowSelect,
                 verticalscroll: me.onGanttVerticalScroll,
                 zoomrequest: me.onGanttZoomRequest,
@@ -299,13 +348,17 @@ Ext.define('NC.gantt.GanttMixin', {
      * @protected
      */
     getGanttColumns: function () {
-        return this.getColumns() || [
-            { xtype: 'treecolumn', text: 'Task', dataIndex: 'name', flex: 1, minWidth: 150 },
-            { xtype: 'datecolumn', text: 'Start', dataIndex: 'start', format: 'Y-m-d', width: 96 },
+        var me = this;
+
+        // With the columns of the user, what can be edited is up to them (an `editor` in a column), and
+        // the edits are still sent through the chart.
+        return me.getColumns() || [
+            { xtype: 'treecolumn', text: 'Task', dataIndex: 'name', flex: 1, minWidth: 150, editable: true, editor: me.getGanttEditor('text') },
+            { xtype: 'datecolumn', text: 'Start', dataIndex: 'start', format: 'Y-m-d', width: 96, editable: true, editor: me.getGanttEditor('date') },
             { xtype: 'datecolumn', text: 'End', dataIndex: 'end', format: 'Y-m-d', width: 96 },
-            { text: 'Days', dataIndex: 'duration', width: 64 },
+            { text: 'Days', dataIndex: 'duration', width: 64, editable: true, editor: me.getGanttEditor('days') },
             // The progress of a summary is an average: shown without decimals.
-            { text: '% done', dataIndex: 'percentDone', width: 76, formatter: 'number("0")' }
+            { text: '% done', dataIndex: 'percentDone', width: 76, formatter: 'number("0")', editable: true, editor: me.getGanttEditor('percent') }
         ];
     },
 
@@ -429,6 +482,187 @@ Ext.define('NC.gantt.GanttMixin', {
         me.ganttResult = result;
         me.ganttTimeline.setScheduleResult(result);
         me.fireEvent('schedulechange', me, result);
+        me.flushGanttChanges();
+    },
+
+    // ---------------------------------------------------------------------------------------
+    // Editing
+
+    /**
+     * Changes a task. This is what dragging a bar and editing a cell of the tree do, and it can be used
+     * from code too: {@link #beforetaskchange} fires (and can cancel it), the fields are set, the
+     * project is scheduled again a moment later, and then {@link #taskchange} fires.
+     *
+     *     gantt.applyTaskChanges(task, { duration: 5, percentDone: 40 });
+     *
+     * @param {NC.schedule.Task/String/Number} task The task, or its id.
+     * @param {Object} changes The fields to set (`name`, `duration`, `percentDone`, `constraintType`,
+     * `constraintDate`). A field that already has that value is left out.
+     * @return {Boolean} `false` if a listener of `beforetaskchange` cancelled it, `true` otherwise (also
+     * when there was nothing to change).
+     */
+    applyTaskChanges: function (task, changes) {
+        var me = this,
+            record = task && task.isModel ? task : me.getTaskStore().getNodeById(task),
+            actual = {},
+            changed = false;
+
+        if (!record) {
+            return false;
+        }
+
+        Ext.Object.each(changes, function (name, value) {
+            var current = record.get(name);
+
+            if (Ext.isDate(current) || Ext.isDate(value) ? !Ext.Date.isEqual(current, value) : current !== value) {
+                actual[name] = value;
+                changed = true;
+            }
+        });
+
+        if (!changed) {
+            return true;
+        }
+
+        if (me.fireEvent('beforetaskchange', me, record, actual) === false) {
+            return false;
+        }
+
+        me.ganttPending = me.ganttPending || [];
+        me.ganttPending.push({ task: record, changes: actual });
+
+        // One update of the record: the store tells us (and the timeline) once, and the scheduler runs
+        // a moment later, for this and for what else changed meanwhile.
+        record.set(actual);
+        me.requestGanttSchedule();
+
+        return true;
+    },
+
+    // The project was scheduled again: the changes that waited for it are told.
+    flushGanttChanges: function () {
+        var me = this,
+            pending = me.ganttPending;
+
+        if (pending && pending.length) {
+            me.ganttPending = [];
+
+            Ext.Array.each(pending, function (item) {
+                me.fireEvent('taskchange', me, item.task, item.changes);
+            });
+        }
+    },
+
+    /**
+     * Moves a task so it starts on a date. The task gets a "start no earlier than" constraint (the
+     * scheduler may still start it later if what it follows ends later). With {@link #snapToDay} the
+     * date is moved to a working day first.
+     * @param {NC.schedule.Task/String/Number} task The task, or its id.
+     * @param {Date} date
+     * @return {Boolean} See {@link #applyTaskChanges}.
+     */
+    moveTask: function (task, date) {
+        return this.applyTaskChanges(task, this.ganttTimeline.getMoveChanges(date, 1));
+    },
+
+    /**
+     * Changes the duration of a task so it ends on a day: the working days from its start to that day.
+     * @param {NC.schedule.Task/String/Number} task The task, or its id.
+     * @param {Date} endDate
+     * @return {Boolean} See {@link #applyTaskChanges}.
+     */
+    resizeTask: function (task, endDate) {
+        var record = task && task.isModel ? task : this.getTaskStore().getNodeById(task),
+            start = record && record.get('start');
+
+        return start ? this.applyTaskChanges(record, this.ganttTimeline.getResizeChanges(start, endDate)) : false;
+    },
+
+    /**
+     * Removes the "start no earlier than" constraint of a task (the one that moving it put).
+     * @param {NC.schedule.Task/String/Number} task The task, or its id.
+     * @return {Boolean} See {@link #applyTaskChanges}.
+     */
+    clearTaskConstraint: function (task) {
+        return this.applyTaskChanges(task, { constraintType: null, constraintDate: null });
+    },
+
+    // A bar was dragged.
+    onGanttTimelineEdit: function (timeline, record, changes) {
+        this.applyTaskChanges(record, changes);
+    },
+
+    /**
+     * Tells whether a cell of the tree can be edited now: not when the chart is read only, and not the
+     * start, the duration or the progress of a summary (the scheduler works them out) or the duration or
+     * progress of a milestone.
+     * @param {NC.schedule.Task} record
+     * @param {String} field The `dataIndex` of the column.
+     * @return {Boolean}
+     * @protected
+     */
+    canEditGanttCell: function (record, field) {
+        var me = this;
+
+        if (me.getReadOnly() || !record) {
+            return false;
+        }
+
+        if (field === 'name') {
+            return true;
+        }
+
+        if (record.hasChildNodes()) {
+            return false;
+        }
+
+        return field === 'start' || (!record.get('milestone') && (field === 'duration' || field === 'percentDone'));
+    },
+
+    /**
+     * Gets what an edit of a cell changes, in the fields of the task.
+     * @param {NC.schedule.Task} record
+     * @param {String} field The `dataIndex` of the column.
+     * @param {Object} value What the user entered.
+     * @return {Object} The changes (empty if the value is not usable).
+     * @private
+     */
+    getGanttCellChanges: function (record, field, value) {
+        var me = this,
+            number;
+
+        switch (field) {
+            case 'name':
+                value = Ext.String.trim(String(value === null || value === undefined ? '' : value));
+
+                return value ? { name: value } : {};
+            case 'start':
+                // No date takes the constraint away: the task starts when the scheduler says.
+                return Ext.isDate(value) ? me.ganttTimeline.getMoveChanges(value, 1) : { constraintType: null, constraintDate: null };
+            case 'duration':
+                number = parseInt(value, 10);
+
+                return number >= 1 ? { duration: number } : {};
+            case 'percentDone':
+                number = parseFloat(value);
+
+                return isNaN(number) ? {} : { percentDone: Math.max(0, Math.min(100, number)) };
+            default:
+                return {};
+        }
+    },
+
+    /**
+     * Sends the edit of a cell of the tree through {@link #applyTaskChanges}. The toolkit class calls it
+     * when the editor is done, and does not let the editor write to the record by itself (the start, for
+     * one, is not a field to write: it becomes a constraint).
+     * @param {NC.schedule.Task} record
+     * @param {String} field The `dataIndex` of the column.
+     * @param {Object} value What the user entered.
+     * @protected
+     */
+    completeGanttCellEdit: function (record, field, value) {
+        this.applyTaskChanges(record, this.getGanttCellChanges(record, field, value));
     },
 
     /**
@@ -603,4 +837,9 @@ Ext.define('NC.gantt.GanttMixin', {
     // getGanttTreeSelection()          the selected task
     // selectGanttTreeNode(node)        select a task
     // ensureGanttVisible(node)         scroll the tree to a task
+    // getGanttEditor(kind)             the editor of a column: kind is 'text', 'date', 'days' or 'percent'
+    //
+    // and, to let the cells be edited: ask canEditGanttCell(record, dataIndex) before an edit starts, and
+    // when it is done call completeGanttCellEdit(record, dataIndex, value) and stop the editor from
+    // writing the value itself.
 });

@@ -28,7 +28,11 @@ Ext.define('NC.gantt.Gantt', {
     ],
 
     requires: [
+        'Ext.form.field.Date',
+        'Ext.form.field.Number',
+        'Ext.form.field.Text',
         'Ext.grid.column.Date',
+        'Ext.grid.plugin.CellEditing',
         'Ext.tree.Column',
         'Ext.tree.Panel',
         'NC.gantt.Timeline'
@@ -53,7 +57,22 @@ Ext.define('NC.gantt.Gantt', {
             split: true,
             store: me.getTaskStore(),
             rootVisible: false,
-            columns: me.getGanttColumns()
+            columns: me.getGanttColumns(),
+            // Double click edits a cell; what is edited goes through the chart, not to the record.
+            plugins: [{
+                ptype: 'cellediting',
+                clicksToEdit: 2,
+                listeners: {
+                    beforeedit: me.onGanttBeforeEdit,
+                    validateedit: me.onGanttValidateEdit,
+                    scope: me
+                }
+            }],
+            viewConfig: {
+                // An edited cell is not marked with the red corner of a changed value: the chart works the
+                // dates out again, and the records are not being sent anywhere.
+                markDirty: false
+            }
         }, me.createGanttTimeline()];
 
         me.callParent();
@@ -65,6 +84,33 @@ Ext.define('NC.gantt.Gantt', {
         me.ganttTree.on('viewready', function () {
             Ext.defer(me.initGantt, 20, me);
         }, me, { single: true });
+    },
+
+    // The editors of the default columns. A Classic field takes `format` for a date.
+    getGanttEditor: function (kind) {
+        switch (kind) {
+            case 'date':
+                return { xtype: 'datefield', format: 'Y-m-d', allowBlank: true };
+            case 'days':
+                return { xtype: 'numberfield', minValue: 1, allowDecimals: false };
+            case 'percent':
+                return { xtype: 'numberfield', minValue: 0, maxValue: 100, allowDecimals: false };
+            default:
+                return { xtype: 'textfield', allowBlank: false };
+        }
+    },
+
+    onGanttBeforeEdit: function (editor, context) {
+        return this.canEditGanttCell(context.record, context.field);
+    },
+
+    // The edit is made through the chart; the editor does not write the value (a start is not a field to
+    // write: it becomes a constraint).
+    onGanttValidateEdit: function (editor, context) {
+        this.completeGanttCellEdit(context.record, context.field, context.value);
+        context.cancel = true;
+
+        return false;
     },
 
     bindGanttTree: function () {

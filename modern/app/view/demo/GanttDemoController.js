@@ -81,7 +81,66 @@ Ext.define('MyApp.view.demo.GanttDemoController', {
             return;
         }
 
-        task.set('duration', task.get('duration') + 10);
+        this.lookup('gantt').applyTaskChanges(task, { duration: task.get('duration') + 10 });
+    },
+
+    onToggleReadOnly: function () {
+        var gantt = this.lookup('gantt');
+
+        gantt.setReadOnly(!gantt.getReadOnly());
+        this.lookup('info').setHtml('The chart is ' + (gantt.getReadOnly() ? 'read only: nothing can be dragged or edited.' : 'editable.'));
+    },
+
+    onToggleSnap: function () {
+        var gantt = this.lookup('gantt');
+
+        gantt.setSnapToDay(!gantt.getSnapToDay());
+        this.lookup('info').setHtml('Snap to working days: ' + (gantt.getSnapToDay() ? 'on' : 'off') + '.');
+    },
+
+    // A rule of the demo, to show beforetaskchange: nothing of the first phase can change.
+    onToggleLock: function () {
+        this.lockFirstPhase = !this.lockFirstPhase;
+        this.lookup('info').setHtml('The first phase is ' + (this.lockFirstPhase ? 'locked: a change to its tasks is cancelled.' : 'free.'));
+    },
+
+    onClearConstraint: function () {
+        var gantt = this.lookup('gantt'),
+            task = gantt.getSelectedTask();
+
+        if (task) {
+            gantt.clearTaskConstraint(task);
+        }
+        else {
+            this.lookup('info').setHtml('Select a task first.');
+        }
+    },
+
+    // ---------------------------------------------------------------------------------------
+    // Changes of the tasks
+
+    onBeforeTaskChange: function (gantt, task, changes) {
+        var node = task,
+            first = gantt.getTaskStore().getRoot().firstChild;
+
+        while (node.parentNode && !node.parentNode.isRoot()) {
+            node = node.parentNode;
+        }
+
+        if (this.lockFirstPhase && node === first) {
+            MyApp.view.demo.EventLog.log('beforetaskchange', [gantt, task.get('name') + ': cancelled (the first phase is locked)']);
+            this.lookup('info').setHtml('The first phase is locked: the change was cancelled in <b>beforetaskchange</b>.');
+
+            return false;
+        }
+
+        MyApp.view.demo.EventLog.log('beforetaskchange', [gantt, task.get('name') + ' ' + Ext.encode(changes)]);
+    },
+
+    onTaskChange: function (gantt, task, changes) {
+        MyApp.view.demo.EventLog.log('taskchange', [gantt, task.get('name') + ': now ' +
+            Ext.Date.format(task.get('start'), 'M j') + ' to ' + Ext.Date.format(task.get('end'), 'M j') + ', ' +
+            task.get('duration') + ' days, ' + Math.round(task.get('percentDone')) + '%']);
     },
 
     // ---------------------------------------------------------------------------------------

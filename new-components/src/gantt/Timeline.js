@@ -77,6 +77,17 @@ Ext.define('NC.gantt.Timeline', {
      */
 
     /**
+     * @event taskedit
+     * Fires when the user lets go of a bar that was moved, resized or given another progress. The
+     * timeline does not change the task: the one that listens does (a Gantt applies it with
+     * {@link NC.gantt.GanttMixin#applyTaskChanges}).
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Task} task The task.
+     * @param {Object} changes The fields to change: `constraintType` and `constraintDate` for a move,
+     * `duration` for a resize, `percentDone` for the progress.
+     */
+
+    /**
      * @property {Number} scrollbarHeight
      * Room kept at the bottom for the horizontal scrollbar.
      */
@@ -182,10 +193,27 @@ Ext.define('NC.gantt.Timeline', {
          * @cfg {String/Number} selectedId
          * The id of the task that is selected (its row is shaded and its bar has a border).
          */
-        selectedId: null
+        selectedId: null,
+
+        /**
+         * @cfg {Boolean} readOnly
+         * `true` to not let the user drag the bars (move, change the duration, change the progress).
+         */
+        readOnly: false,
+
+        /**
+         * @cfg {Boolean} snapToDay
+         * `true` to make a bar that is moved start on a working day (the nearest one in the direction
+         * of the move). With `false` it can be put on any day.
+         */
+        snapToDay: true
     },
 
     tlStyleDefaults: {
+        ghostFill: 'rgba(25,118,210,0.35)',
+        ghostStroke: '#0d47a1',
+        tipFill: '#263238',
+        tipText: '#ffffff',
         barFill: '#64b5f6',
         barStroke: '#1976d2',
         progressFill: '#1565c0',
@@ -347,6 +375,15 @@ Ext.define('NC.gantt.Timeline', {
         this.requestTimelineDraw();
     },
 
+    updateReadOnly: function (readOnly) {
+        if (readOnly) {
+            this.tlHoverId = null;
+            this.setTimelineCursor('');
+        }
+
+        this.requestTimelineDraw();
+    },
+
     // The rows or the links changed: the rows of the links are worked out again.
     onTimelineRows: function () {
         this.tlLinksDirty = true;
@@ -413,6 +450,8 @@ Ext.define('NC.gantt.Timeline', {
             click: me.onTimelineClick,
             mousedown: me.onTimelinePress,
             touchstart: me.onTimelinePress,
+            mousemove: me.onTimelineHover,
+            mouseleave: me.onTimelineLeave,
             dragstart: me.onTimelineDragStart,
             drag: me.onTimelineDrag,
             dragend: me.onTimelineDragEnd,
@@ -577,23 +616,276 @@ Ext.define('NC.gantt.Timeline', {
     // Where a press starts: in the strip of the scrollbar, which does its own dragging. The drag of the
     // background must not move the timeline as well: the target of a drag event is not always the
     // scrollbar, so it is the place of the press that tells.
+    // A press on a bar that can be edited decides, here too, what the drag that may follow does: it edits
+    // that bar. On a touch screen the bar has to be selected first, so a finger that scrolls over bars
+    // does not move them.
     onTimelinePress: function (e) {
         var me = this,
-            bottom = me.element.getY() + (me.size || me.element.getSize()).height;
+            bottom = me.element.getY() + (me.size || me.element.getSize()).height,
+            hit = null,
+            xy;
 
         me.tlPressInScrollbar = !!e.getTarget('.nc-gantt-scroller') || e.getY() >= bottom - me.scrollbarHeight;
+        me.tlPress = null;
+
+        if (!me.tlPressInScrollbar && !me.getReadOnly()) {
+            xy = e.getXY();
+            hit = me.hitTestBar(xy[0] - me.element.getX(), xy[1] - me.element.getY());
+
+            if (hit && e.type === 'touchstart' && String(hit.shape.record.getId()) !== String(me.getSelectedId())) {
+                hit = null;
+            }
+        }
+
+        me.tlPress = hit ? { hit: hit, xy: e.getXY() } : null;
+    },
+
+    /**
+     * Finds the bar (or its resize grip or progress handle) that is at a point.
+     * @param {Number} x From the left of the timeline.
+     * @param {Number} y From the top of the timeline.
+     * @return {Object} `{ mode, shape }` (see {@link NC.gantt.Geometry#hitTest}), or `null`.
+     * @private
+     */
+    hitTestBar: function (x, y) {
+        var me = this;
+
+        if (y < me.getHeaderHeight() || me.getReadOnly()) {
+            return null;
+        }
+
+        return NC.gantt.Geometry.hitTest(me.tlBars, x, y, function (shape) {
+            return me.isHandleShown(shape.record);
+        });
+    },
+
+    // The progress handle is shown on the bar that is selected or under the mouse.
+    isHandleShown: function (record) {
+        var id = String(record.getId());
+
+        return id === String(this.getSelectedId()) || id === String(this.tlHoverId);
+    },
+
+    setTimelineCursor: function (cursor) {
+        var me = this;
+
+        if (me.tlReady && me.tlCursor !== cursor) {
+            me.tlCursor = cursor;
+            me.element.setStyle('cursor', cursor);
+        }
+    },
+
+    // The mouse over the bars: the cursor says what a drag would do, and the handle of the bar shows.
+    onTimelineHover: function (e) {
+        var me = this,
+            xy, hit, id, cursor;
+
+        if (me.tlEdit || me.tlDragging || me.getReadOnly()) {
+            return;
+        }
+
+        xy = e.getXY();
+        hit = me.hitTestBar(xy[0] - me.element.getX(), xy[1] - me.element.getY());
+        id = hit ? hit.shape.record.getId() : null;
+        cursor = !hit ? '' : (hit.mode === 'resize' ? 'ew-resize' : (hit.mode === 'progress' ? 'col-resize' : 'move'));
+
+        me.setTimelineCursor(cursor);
+
+        if (String(id) !== String(me.tlHoverId)) {
+            me.tlHoverId = id;
+            me.requestTimelineDraw();
+        }
+    },
+
+    onTimelineLeave: function () {
+        var me = this;
+
+        if (!me.tlEdit && me.tlHoverId !== null && me.tlHoverId !== undefined) {
+            me.tlHoverId = null;
+            me.setTimelineCursor('');
+            me.requestTimelineDraw();
+        }
+    },
+
+    /**
+     * Gets the calendar that is used to count working days: the one that is set, or the default one
+     * (Monday to Friday).
+     * @return {NC.schedule.Calendar}
+     */
+    getEffectiveCalendar: function () {
+        return this.getCalendar() || this.getDefaultCalendar();
+    },
+
+    /**
+     * Gets the changes that move a task so it starts on a date: a "start no earlier than" constraint.
+     * With {@link #snapToDay} the date is moved to a working day first.
+     * @param {Date} date The wished start.
+     * @param {Number} [direction=1] Which way a day that is not worked is moved to: `1` forward, `-1`
+     * back.
+     * @return {Object} `{ constraintType, constraintDate }`
+     */
+    getMoveChanges: function (date, direction) {
+        var me = this;
+
+        return {
+            constraintType: 'SNET',
+            constraintDate: me.snapDate(date, direction)
+        };
+    },
+
+    /**
+     * Gets the date that a wished start is taken to: the same day, or the nearest working day.
+     * @param {Date} date
+     * @param {Number} [direction=1]
+     * @return {Date}
+     */
+    snapDate: function (date, direction) {
+        var me = this,
+            day = Ext.Date.clearTime(date, true),
+            calendar = me.getEffectiveCalendar();
+
+        if (!me.getSnapToDay() || calendar.isWorkingDay(day)) {
+            return day;
+        }
+
+        return direction < 0 ? calendar.previousWorkingDay(day) : calendar.nextWorkingDay(day);
+    },
+
+    /**
+     * Gets the changes that make a task end on a day: the working days from its start to that day.
+     * @param {Date} start The start of the task.
+     * @param {Date} end The wished last day.
+     * @return {Object} `{ duration }`
+     */
+    getResizeChanges: function (start, end) {
+        return { duration: this.getDurationTo(start, end) };
+    },
+
+    // The working days from a start up to a day, that one included, and at least one.
+    getDurationTo: function (start, end) {
+        var days = this.getEffectiveCalendar().workingDaysBetween(start, Ext.Date.add(Ext.Date.clearTime(end, true), Ext.Date.DAY, 1));
+
+        return Math.max(1, days);
+    },
+
+    // The last day of a task that starts on a day and takes some working days.
+    getEndFor: function (start, duration) {
+        return this.getEffectiveCalendar().addWorkingDays(start, Math.max(1, duration) - 1);
     },
 
     onTimelineDragStart: function (e) {
-        if (!this.tlPressInScrollbar) {
-            this.tlDragging = true;
-            this.tlLast = e.getXY();
+        var me = this,
+            press = me.tlPress,
+            hit = press && press.hit,
+            shape, record;
+
+        if (me.tlPressInScrollbar) {
+            return;
         }
+
+        if (hit) {
+            shape = hit.shape;
+            record = shape.record;
+
+            me.tlEdit = {
+                mode: hit.mode,
+                record: record,
+                kind: shape.kind,
+                pressX: press.xy[0],
+                start: record.get('start'),
+                end: record.get('end'),
+                duration: record.get('duration'),
+                percent: record.get('percentDone') || 0,
+                origin: { start: record.get('start'), end: record.get('end'), duration: record.get('duration'), percent: record.get('percentDone') || 0 }
+            };
+
+            me.setTimelineCursor(hit.mode === 'resize' ? 'ew-resize' : (hit.mode === 'progress' ? 'col-resize' : 'move'));
+
+            // Esc gives the edit up.
+            Ext.getDoc().on('keydown', me.onTimelineEditKey, me);
+            me.requestTimelineDraw();
+
+            return;
+        }
+
+        me.tlDragging = true;
+        me.tlLast = e.getXY();
+    },
+
+    onTimelineEditKey: function (e) {
+        var me = this;
+
+        if (me.tlEdit && e.getKey() === e.ESC) {
+            me.tlEdit.cancelled = true;
+            me.requestTimelineDraw();
+        }
+    },
+
+    // The bar is dragged: what it would become is worked out and shown (the task is not changed until
+    // the bar is let go).
+    updateTimelineEdit: function (xy) {
+        var me = this,
+            edit = me.tlEdit,
+            axis = me.axis,
+            origin = edit.origin,
+            x = xy[0] - me.element.getX(),
+            dayWidth = axis.getDayPixels(),
+            days, left, width;
+
+        if (edit.cancelled || !origin.start) {
+            return;
+        }
+
+        if (edit.mode === 'move') {
+            days = Math.round((xy[0] - edit.pressX) / dayWidth);
+            edit.start = me.snapDate(Ext.Date.add(origin.start, Ext.Date.DAY, days), days);
+            edit.end = edit.kind === 'milestone' ? edit.start : me.getEndFor(edit.start, origin.duration);
+        }
+        else if (edit.mode === 'resize') {
+            edit.duration = me.getDurationTo(origin.start, axis.xToDate(x + me.scrollLeft));
+            edit.end = me.getEndFor(origin.start, edit.duration);
+        }
+        else {
+            left = axis.dateToX(origin.start);
+            width = axis.dateToX(origin.end) + dayWidth - left;
+            edit.percent = Math.max(0, Math.min(100, Math.round((x + me.scrollLeft - left) / width * 100)));
+        }
+
+        me.requestTimelineDraw();
+    },
+
+    /**
+     * Gets what a finished drag changes, or `null` if the bar is back where it was.
+     * @private
+     */
+    getTimelineEditChanges: function (edit) {
+        var me = this,
+            origin = edit.origin;
+
+        if (edit.cancelled) {
+            return null;
+        }
+
+        if (edit.mode === 'move') {
+            return Ext.Date.isEqual(edit.start, origin.start) ? null : me.getMoveChanges(edit.start, edit.start < origin.start ? -1 : 1);
+        }
+
+        if (edit.mode === 'resize') {
+            return edit.duration === origin.duration ? null : { duration: edit.duration };
+        }
+
+        return edit.percent === origin.percent ? null : { percentDone: edit.percent };
     },
 
     onTimelineDrag: function (e) {
         var me = this,
             xy = e.getXY();
+
+        if (me.tlEdit) {
+            me.updateTimelineEdit(xy);
+
+            return;
+        }
 
         if (me.tlDragging && me.tlLast) {
             me.setTimelineScrollLeft(me.scrollLeft - (xy[0] - me.tlLast[0]));
@@ -608,10 +900,27 @@ Ext.define('NC.gantt.Timeline', {
 
     // The click that follows a drag is not a click on a row.
     onTimelineDragEnd: function () {
-        var me = this;
+        var me = this,
+            edit = me.tlEdit,
+            changes;
 
         me.tlDragging = false;
         me.tlJustDragged = true;
+
+        if (edit) {
+            Ext.getDoc().un('keydown', me.onTimelineEditKey, me);
+            me.tlEdit = null;
+            me.tlPress = null;
+            me.setTimelineCursor('');
+            changes = me.getTimelineEditChanges(edit);
+
+            // The bar goes back to what the record says, unless the task changes.
+            me.requestTimelineDraw();
+
+            if (changes) {
+                me.fireEvent('taskedit', me, edit.record, changes);
+            }
+        }
 
         Ext.defer(function () {
             me.tlJustDragged = false;
@@ -661,6 +970,7 @@ Ext.define('NC.gantt.Timeline', {
         me.drawTimelineShading(surface, state);
         me.drawTimelineLinks(surface, state);
         me.drawTimelineBars(surface, state);
+        me.drawTimelineEdit(surface, state);
         me.drawTimelineHeader(surface, state);
 
         surface.setDirty(true);
@@ -968,9 +1278,135 @@ Ext.define('NC.gantt.Timeline', {
             shape = me.getRowShape(state, row);
 
             if (shape && shape.right >= -40 && shape.left <= state.width) {
+                me.tlBars.push(shape);
                 me.drawTimelineBar(surface, state, shape);
             }
         }
+    },
+
+    // What a bar that is being dragged would become: a shadow of it where it would be, and a tip with
+    // the dates (or the progress).
+    drawTimelineEdit: function (surface, state) {
+        var me = this,
+            edit = me.tlEdit,
+            styles = state.styles,
+            axis = me.axis,
+            row, rowTop, left, right, shape, text, width, tipX, tipY, kind, origin;
+
+        if (!edit || edit.cancelled || !edit.origin.start) {
+            return;
+        }
+
+        row = state.store.indexOf(edit.record);
+
+        if (row < 0) {
+            return;
+        }
+
+        origin = edit.origin;
+        rowTop = state.headerHeight + row * state.rowHeight - me.scrollTop;
+        kind = edit.kind;
+
+        if (edit.mode === 'progress') {
+            shape = me.getRowShape(state, row);
+
+            if (!shape) {
+                return;
+            }
+
+            left = shape.left + shape.width * edit.percent / 100;
+
+            surface.add({
+                type: 'path',
+                path: 'M' + left + ',' + (shape.top - 3) + ' L' + left + ',' + (shape.top + shape.height + 9),
+                fillStyle: 'none',
+                strokeStyle: styles.ghostStroke,
+                lineWidth: 2,
+                zIndex: 10
+            });
+
+            text = edit.percent + '%';
+            tipX = left;
+        }
+        else {
+            left = axis.dateToX(edit.start) - state.left;
+            right = axis.dateToX(edit.end) + state.dayWidth - state.left;
+
+            if (kind === 'milestone') {
+                left += state.dayWidth / 2;
+            }
+
+            shape = NC.gantt.Geometry.getShape(kind, left, right, rowTop, state.rowHeight, 0);
+
+            if (kind === 'milestone') {
+                surface.add({
+                    type: 'path',
+                    path: 'M' + shape.cx + ',' + shape.top + ' L' + shape.right + ',' + shape.cy + ' L' + shape.cx + ',' +
+                        (shape.top + shape.height) + ' L' + shape.left + ',' + shape.cy + ' Z',
+                    fillStyle: styles.ghostFill,
+                    strokeStyle: styles.ghostStroke,
+                    lineWidth: 1.5,
+                    zIndex: 10
+                });
+            }
+            else {
+                surface.add({
+                    type: 'rect',
+                    x: shape.left,
+                    y: shape.top,
+                    width: shape.width,
+                    height: shape.height,
+                    radius: 2,
+                    fillStyle: styles.ghostFill,
+                    strokeStyle: styles.ghostStroke,
+                    lineWidth: 1.5,
+                    zIndex: 10
+                });
+            }
+
+            text = Ext.Date.format(edit.start, 'D M j') + (kind === 'milestone' ? '' : ' → ' + Ext.Date.format(edit.end, 'D M j') +
+                ' (' + me.getDurationText(edit) + ')');
+            tipX = (shape.left + shape.right) / 2;
+        }
+
+        width = Math.ceil(Ext.draw.TextMeasurer.measureText(text, '11px ' + styles.fontFamily).width) + 16;
+        tipX = Math.max(2, Math.min(state.width - width - 2, tipX - width / 2));
+        tipY = rowTop - 24;
+
+        // Not under the header: below the row then.
+        if (tipY < state.headerHeight + 2) {
+            tipY = rowTop + state.rowHeight + 4;
+        }
+
+        surface.add({
+            type: 'rect',
+            x: tipX,
+            y: tipY,
+            width: width,
+            height: 20,
+            radius: 3,
+            fillStyle: styles.tipFill,
+            zIndex: 30
+        });
+        surface.add({
+            type: 'text',
+            text: text,
+            x: tipX + 8,
+            y: tipY + 10,
+            fontSize: 11,
+            fontFamily: styles.fontFamily,
+            textAlign: 'left',
+            textBaseline: 'middle',
+            fillStyle: styles.tipText,
+            zIndex: 31
+        });
+    },
+
+    // "5 days" or "1 day": the working days of a task that is being dragged.
+    getDurationText: function (edit) {
+        var days = edit.mode === 'resize' ? edit.duration : edit.origin.duration;
+
+        return days + (days === 1 ? ' day' : ' days');
     },
 
     drawTimelineBar: function (surface, state, shape) {
@@ -1042,6 +1478,18 @@ Ext.define('NC.gantt.Timeline', {
                     radius: 2,
                     fillStyle: hot ? styles.criticalProgress : styles.progressFill,
                     zIndex: 7
+                });
+            }
+
+            // The handle that sets the progress, on the bar that is selected or under the mouse.
+            if (!me.getReadOnly() && me.isHandleShown(record)) {
+                surface.add({
+                    type: 'path',
+                    path: NC.gantt.Geometry.getProgressHandle(shape).path,
+                    fillStyle: hot ? styles.criticalProgress : styles.progressFill,
+                    strokeStyle: '#ffffff',
+                    lineWidth: 1,
+                    zIndex: 9
                 });
             }
         }
@@ -1144,6 +1592,11 @@ Ext.define('NC.gantt.Timeline', {
 
     doDestroy: function () {
         var me = this;
+
+        if (me.tlEdit) {
+            Ext.getDoc().un('keydown', me.onTimelineEditKey, me);
+            me.tlEdit = null;
+        }
 
         Ext.destroy(me.tlTaskListeners, me.tlLinkListeners, me.tlScroller, me.axis);
         me.tlTaskListeners = me.tlLinkListeners = me.tlScroller = me.tlSpacer = me.axis = null;
