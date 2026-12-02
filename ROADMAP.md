@@ -22,9 +22,34 @@ Status values: `not started` · `in progress` · `done`
 | 13 | PERT Chart | `/phase-13-pert-chart` | `phase/13-pert-chart` | done |
 | 14 | Gantt Chart (3 stages) | `/phase-14-gantt` | `phase/14-gantt` | done: stages 1 (0.15.0), 2 (0.16.0) and 3 (0.17.0) (branches `phase/14-gantt-1`, `-2`, `-3`) |
 
+## Component review
+Professional-readiness review of every component, all on branch `component-review`, one commit per phase. Start a phase with `/component-review R<NN>` (procedure and rubric in `.claude/skills/component-review/SKILL.md`). Fix scope and version target: see the decisions recorded below.
+
+| Phase | Scope | Status |
+|---|---|---|
+| R00 | Review framework and package-wide audit (SASS globals, `Version`, docs index, `package.json`, leftovers) | done (0.17.1) |
+| R01 | Avatar / Avatar Group | not started |
+| R02 | Skeleton Loader | not started |
+| R03 | Stepper / Step Indicator | not started |
+| R04 | OTP Field | not started |
+| R05 | Date Range Field / Range Calendar | not started |
+| R06 | Tree Picker | not started |
+| R07 | Timeline | not started |
+| R08 | Dual List | not started |
+| R09 | File Drop Zone / Upload Queue | not started |
+| R10 | Site Map Builder | not started |
+| R11 | Kanban | not started |
+| R12 | Scheduling core | not started |
+| R13 | PERT Chart | not started |
+| R14 | Gantt (may take two sessions) | not started |
+| R15 | Release readiness (consistency pass, final docs and Readme, version, package build) | not started |
+
+Review decisions (2026-12-02): the review ends with release `1.0.0` (phase R15). Fixes must be non-breaking: no renamed or removed configs, methods or events and no changed defaults. A fix that would need a break is listed in the findings as "breaking" and deferred unless the user decides otherwise.
+
 ## Notes
 Record decisions that affect later phases here (naming changes, discovered SDK limitations, shared utilities added).
 
+- **Review R00 (2026-12-02), done (builds and checklist confirmed by the user, 16 tests pass):** F1 `charts` stays required (`Ext.draw` lives in the `charts` package; Cmd cannot make it optional) and is now documented in the Readme. F2 MIT `LICENSE`. F3 creator `andresvill80` (`compatVersion` is set at R15). F4/F6 `node tests/run.js` in `new-components/` (stand-in for `Ext` in `tests/ext-standin.js`; each review phase adds a spec in `tests/specs/` for the pure logic of its component, adding to the stand-in only what is needed). F5 dual list SASS variables regrouped. F8 Readme fixed. F7 deferred to each component phase: `sass/etc/all.scss` has about 100 hard-coded colors with no dark variants; every phase checks its component in a dark theme and notes colors that need a theme-aware default.
 - **Phase 00, package resolution:** adding the repo root to `packages.dir` makes Cmd find the package, but `sencha app watch` only serves the app folder, so files under `../new-components` return 404 in the browser. Decision: each test app uses a Windows directory junction `<app>/packages/local/new-components` -> repo `new-components/` (`New-Item -ItemType Junction`). `packages.dir` stays at the Cmd default. The junction folders are git-ignored; every teammate creates them once (see `new-components/Readme.md`).
 - **Phase 00, SDK version:** the test apps use Ext JS 8.1.0.13; `CLAUDE.md` now says so, and API checks are made against the app `ext/` copies.
 - **Phase 00, demo shell:** both apps keep the name `MyApp`. A demo is added by writing its view class and setting its `viewXtype` in `app/store/Demos.js`. `MyApp.view.demo.EventLog.log(name, args)` prints to the event log.

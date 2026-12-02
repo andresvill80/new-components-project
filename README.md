@@ -16,7 +16,10 @@ sencha app watch
 ```
 
 ## Using the package in your own app
-Setup instructions are in `new-components/README.md` (written in Phase 0).
+Setup instructions are in [`new-components/Readme.md`](new-components/Readme.md).
+
+## Tests
+The pure logic of the package has Node tests (no browser, no dependencies): from `new-components/` run `node tests/run.js`.
 
 ## Working with Claude Code
 Project instructions live in `CLAUDE.md` and `.claude/skills/`. Start a phase with its skill, for example `/phase-01-avatar`.

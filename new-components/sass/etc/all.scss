@@ -213,6 +213,14 @@ $nc-duallist-missing-color: #8a4b00 !default;
 // The padlock of an item that cannot be removed.
 $nc-duallist-lock-color: #5f6368 !default;
 
+// An item under the pointer or selected, the focus ring, the line where a drag would drop, and the
+// message of the limit.
+$nc-duallist-hover-background: #f1f3f4 !default;
+$nc-duallist-selected-background: #cfe5fb !default;
+$nc-duallist-focus-color: #1565c0 !default;
+$nc-duallist-drop-color: #1565c0 !default;
+$nc-duallist-status-color: #b00020 !default;
+
 // ---------------------------------------------------------------------------
 // File drop zone
 // ---------------------------------------------------------------------------
@@ -243,14 +251,6 @@ $nc-filedrop-preview-size: 40px !default;
 $nc-sitemap-hidden-color: #5f6368 !default;
 $nc-sitemap-hidden-background: #eceff1 !default;
 $nc-sitemap-status-color: #8a4b00 !default;
-
-// An item under the pointer or selected, the focus ring, the line where a drag would drop, and the
-// message of the limit.
-$nc-duallist-hover-background: #f1f3f4 !default;
-$nc-duallist-selected-background: #cfe5fb !default;
-$nc-duallist-focus-color: #1565c0 !default;
-$nc-duallist-drop-color: #1565c0 !default;
-$nc-duallist-status-color: #b00020 !default;
 
 // ---------------------------------------------------------------------------
 // Kanban board
