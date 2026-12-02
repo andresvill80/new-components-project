@@ -29,7 +29,11 @@ Ext.define('NC.gantt.Gantt', {
 
     requires: [
         'Ext.grid.Tree',
+        'Ext.field.Date',
+        'Ext.field.Number',
+        'Ext.field.Text',
         'Ext.grid.column.Date',
+        'Ext.grid.plugin.CellEditing',
         'Ext.panel.Resizer',
         'NC.gantt.Timeline'
     ],
@@ -51,6 +55,15 @@ Ext.define('NC.gantt.Gantt', {
             store: me.getTaskStore(),
             rootVisible: false,
             columns: me.getGanttColumns(),
+            // Double tap edits a cell; what is edited goes through the chart, not to the record.
+            plugins: {
+                cellediting: true
+            },
+            listeners: {
+                beforestartedit: me.onGanttBeforeEdit,
+                beforecomplete: me.onGanttBeforeComplete,
+                scope: me
+            },
             resizable: {
                 edges: 'east',
                 dynamic: true,
@@ -65,6 +78,34 @@ Ext.define('NC.gantt.Gantt', {
         me.ganttTree.on('painted', function () {
             Ext.defer(me.initGantt, 20, me);
         }, me, { single: true });
+    },
+
+    // The editors of the default columns. A Modern field takes `dateFormat` for a date.
+    getGanttEditor: function (kind) {
+        switch (kind) {
+            case 'date':
+                return { xtype: 'datefield', dateFormat: 'Y-m-d' };
+            case 'days':
+                return { xtype: 'numberfield', minValue: 1, decimals: 0 };
+            case 'percent':
+                return { xtype: 'numberfield', minValue: 0, maxValue: 100, decimals: 0 };
+            default:
+                return { xtype: 'textfield' };
+        }
+    },
+
+    // The cell editor tells the grid (`beforestartedit` and `beforecomplete` are relayed to it).
+    onGanttBeforeEdit: function (editor, el, value, location) {
+        return this.canEditGanttCell(location.record, location.column.getDataIndex());
+    },
+
+    // The edit is made through the chart. The editor is then cancelled, so it does not write the value
+    // to the record (a start is not a field to write: it becomes a constraint).
+    onGanttBeforeComplete: function (editor, value, startValue, location) {
+        this.completeGanttCellEdit(location.record, location.column.getDataIndex(), value);
+        editor.cancelEdit();
+
+        return false;
     },
 
     bindGanttTree: function () {

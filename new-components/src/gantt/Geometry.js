@@ -146,6 +146,80 @@ Ext.define('NC.gantt.Geometry', {
     },
 
     /**
+     * @property {Number} edgeSize
+     * How wide the grip at the right end of a bar is (the part that changes its duration), at most a
+     * third of the bar.
+     */
+    edgeSize: 6,
+
+    /**
+     * Gets the x of the progress handle of a bar and the path of its triangle (it hangs under the end of
+     * the part that is done).
+     * @param {Object} shape The shape of a bar.
+     * @return {Object} `{ x, path, top, bottom }`
+     */
+    getProgressHandle: function (shape) {
+        var x = shape.left + shape.progress,
+            top = shape.top + shape.height - 1,
+            bottom = top + 8;
+
+        return {
+            x: x,
+            top: top,
+            bottom: bottom,
+            path: 'M' + x + ',' + top + ' L' + (x - 4) + ',' + bottom + ' L' + (x + 4) + ',' + bottom + ' Z'
+        };
+    },
+
+    /**
+     * Finds what is under a point: the progress handle of a bar, the grip at the end of a bar, or the
+     * body of a bar or of a milestone. A summary cannot be edited, so it is never found.
+     *
+     * @param {Object[]} shapes The shapes of the bars that are in view (see {@link #getShape}).
+     * @param {Number} x
+     * @param {Number} y
+     * @param {Function} [showHandle] Called with a shape; `true` if the progress handle of that bar is
+     * shown (so it can be taken). Without it no handle is found.
+     * @return {Object} `{ mode, shape }` with `mode` being `'progress'`, `'resize'` or `'move'`, or
+     * `null` if there is nothing.
+     */
+    hitTest: function (shapes, x, y, showHandle) {
+        var me = this,
+            found = null;
+
+        Ext.Array.each(shapes, function (shape) {
+            var handle, edge;
+
+            if (shape.kind === 'summary') {
+                return;
+            }
+
+            if (shape.kind === 'bar' && showHandle && showHandle(shape)) {
+                handle = me.getProgressHandle(shape);
+
+                if (Math.abs(x - handle.x) <= 6 && y >= handle.top && y <= handle.bottom + 1) {
+                    found = { mode: 'progress', shape: shape };
+
+                    return false;
+                }
+            }
+
+            if (y >= shape.top && y <= shape.top + shape.height && x >= shape.left - 1 && x <= shape.right + 1) {
+                edge = Math.min(me.edgeSize, shape.width / 3);
+
+                found = {
+                    mode: shape.kind === 'bar' && x >= shape.right - edge ? 'resize' : 'move',
+                    shape: shape
+                };
+
+                return false;
+            }
+        });
+
+        return found;
+    },
+
+    /**
      * Gets which rows are in view.
      *
      * @param {Number} scrollTop How far the rows are scrolled up.

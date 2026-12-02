@@ -65,9 +65,14 @@ Ext.define('MyApp.view.demo.GanttDemo', {
         return [
             me.hint('The tree on the left and the bars on the right have the same rows and scroll together. ' +
                 'Open a phase or a group with its arrow: a link to a task that is hidden goes to its group. ' +
-                'Drag the timeline to move, or use the wheel (Shift and the wheel go sideways, Ctrl and the ' +
-                'wheel zoom). The critical path is red, the weekends and two holidays are shaded, and the ' +
-                'red line is today.'),
+                'Drag the background of the timeline to move, or use the wheel (Shift and the wheel go ' +
+                'sideways, Ctrl and the wheel zoom). The critical path is red, the weekends and two ' +
+                'holidays are shaded, and the red line is today. ' +
+                '<b>Editing:</b> drag a bar to move it (it gets a "start no earlier than" constraint), drag ' +
+                'the right end of a bar to change its days, and drag the little triangle under a bar to ' +
+                'set its progress (Esc gives the drag up; on a touch screen select the bar first). Double ' +
+                'tap a name, a start, the days or the % done in the tree to edit them; an empty start takes ' +
+                'the constraint away. The PERT chart below follows every change.'),
             {
                 xtype: 'toolbar',
                 scrollable: 'x',
@@ -120,6 +125,23 @@ Ext.define('MyApp.view.demo.GanttDemo', {
                 }]
             },
             {
+                xtype: 'toolbar',
+                scrollable: 'x',
+                items: [{
+                    text: 'Read only on / off',
+                    handler: 'onToggleReadOnly'
+                }, {
+                    text: 'Snap to working days on / off',
+                    handler: 'onToggleSnap'
+                }, {
+                    text: 'Lock the first phase on / off',
+                    handler: 'onToggleLock'
+                }, {
+                    text: 'Clear the constraint of the selected task',
+                    handler: 'onClearConstraint'
+                }]
+            },
+            {
                 xtype: 'component',
                 reference: 'summary',
                 padding: '8 0 0 0',
@@ -143,7 +165,9 @@ Ext.define('MyApp.view.demo.GanttDemo', {
                 listeners: {
                     taskselect: 'onTaskSelect',
                     schedulechange: 'onSchedule',
-                    zoomchange: 'onZoomChange'
+                    zoomchange: 'onZoomChange',
+                    beforetaskchange: 'onBeforeTaskChange',
+                    taskchange: 'onTaskChange'
                 }
             }
         ];

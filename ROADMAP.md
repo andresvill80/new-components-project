@@ -20,7 +20,7 @@ Status values: `not started` · `in progress` · `done`
 | 11 | Kanban Board | `/phase-11-kanban` | `phase/11-kanban` | done |
 | 12 | Scheduling core (tasks, dependencies, critical path) | `/phase-12-scheduling-core` | `phase/12-scheduling-core` | done |
 | 13 | PERT Chart | `/phase-13-pert-chart` | `phase/13-pert-chart` | done |
-| 14 | Gantt Chart (3 stages) | `/phase-14-gantt` | `phase/14-gantt` | stage 1 done; stage 2 next (branches `phase/14-gantt-1`, `-2`, `-3`) |
+| 14 | Gantt Chart (3 stages) | `/phase-14-gantt` | `phase/14-gantt` | stage 1 done; stages 1 and 2 done (0.16.0); stage 3 next (branches `phase/14-gantt-1`, `-2`, `-3`) |
 
 ## Notes
 Record decisions that affect later phases here (naming changes, discovered SDK limitations, shared utilities added).
