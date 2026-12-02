@@ -1101,7 +1101,7 @@ Ext.define('NC.gantt.Timeline', {
             lines += 'M' + Math.round(x) + ',' + topHeight + ' L' + Math.round(x) + ',' + state.headerHeight + ' ';
 
             me.addTimelineLabel(surface, state, tick.label, x + tick.width / 2, topHeight + (state.headerHeight - topHeight) / 2,
-                'center', tick.width - 4);
+                'center', tick.width - 4, tick.shortLabel);
         });
 
         surface.add({
@@ -1114,10 +1114,18 @@ Ext.define('NC.gantt.Timeline', {
         });
     },
 
-    // Writes a label of the header, unless there is not `room` pixels for it.
-    addTimelineLabel: function (surface, state, text, x, y, align, room) {
-        if (room < Ext.draw.TextMeasurer.measureText(text, '11px ' + state.styles.fontFamily).width) {
-            return;
+    // Writes a label of the header. If there is not `room` pixels for it, the short one is written (if
+    // there is one and it fits), otherwise nothing.
+    addTimelineLabel: function (surface, state, text, x, y, align, room, shortText) {
+        var font = '11px ' + state.styles.fontFamily,
+            measure = Ext.draw.TextMeasurer;
+
+        if (room < measure.measureText(text, font).width) {
+            if (!shortText || room < measure.measureText(shortText, font).width) {
+                return;
+            }
+
+            text = shortText;
         }
 
         surface.add({

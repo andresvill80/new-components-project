@@ -220,6 +220,8 @@ Ext.define('NC.gantt.TimeAxis', {
 
             ticks.push({
                 label: me.getUnitLabel(date, unit, top),
+                // A shorter label for when the full one does not fit in the unit ("30" for "Wed 30").
+                shortLabel: me.getUnitShortLabel(date, unit, top),
                 x: x,
                 width: me.dateToX(next) - x,
                 date: date
@@ -275,6 +277,30 @@ Ext.define('NC.gantt.TimeAxis', {
                 return Ext.Date.add(date, Ext.Date.YEAR, 1);
             default:
                 return Ext.Date.add(date, Ext.Date.DAY, 1);
+        }
+    },
+
+    /**
+     * Gets a shorter label of a unit: the number of the day or of the month. The top row and the
+     * quarters have none (`null`).
+     * @param {Date} date The first day of the unit.
+     * @param {String} unit
+     * @param {Boolean} top `true` for the top row.
+     * @return {String}
+     */
+    getUnitShortLabel: function (date, unit, top) {
+        if (top) {
+            return null;
+        }
+
+        switch (unit) {
+            case 'day':
+            case 'week':
+                return Ext.Date.format(date, 'j');
+            case 'month':
+                return Ext.Date.format(date, 'n');
+            default:
+                return null;
         }
     },
 
