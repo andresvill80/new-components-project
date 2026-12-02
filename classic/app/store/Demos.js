@@ -26,6 +26,6 @@ Ext.define('MyApp.store.Demos', {
         { slug: 'kanban', title: 'Kanban Board', phase: '11', viewXtype: 'demo-kanban' },
         { slug: 'scheduling-core', title: 'Scheduling core', phase: '12', viewXtype: 'demo-scheduling' },
         { slug: 'pert-chart', title: 'PERT Chart', phase: '13', viewXtype: 'demo-pert' },
-        { slug: 'gantt', title: 'Gantt Chart', phase: '14', viewXtype: '' }
+        { slug: 'gantt', title: 'Gantt Chart', phase: '14', viewXtype: 'demo-gantt' }
     ]
 });

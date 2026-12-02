@@ -179,6 +179,95 @@ Ext.define('NC.schedule.Fixtures', {
         };
     },
 
+    /**
+     * Makes a project with a work breakdown structure, for the Gantt chart: phases that have groups
+     * that have tasks (three levels of summaries), with links inside a group, between the groups of a
+     * phase (some of them run side by side) and between the phases. The tasks of the first phase are
+     * done, those of the second one partly. It has `phases + phases * groups` summary tasks and
+     * `phases * groups * tasks` tasks. The same arguments always give the same project.
+     * @param {Number} phases
+     * @param {Number} groups Groups in a phase.
+     * @param {Number} tasks Tasks in a group.
+     * @param {Number} [seed=1]
+     * @param {Boolean} [expandGroups=false] `true` to have the groups open.
+     * @return {Object} A fixture with no `expect`.
+     */
+    generateWbs: function (phases, groups, tasks, seed, expandGroups) {
+        var state = seed || 1,
+            roots = [],
+            links = [],
+            p, g, t, phase, group, leaves;
+
+        function next(limit) {
+            state = (state * 16807) % 2147483647;
+
+            return state % limit;
+        }
+
+        function id(phaseNumber, groupNumber, taskNumber) {
+            return 'p' + phaseNumber + (groupNumber ? 'g' + groupNumber : '') + (taskNumber ? 't' + taskNumber : '');
+        }
+
+        function link(from, to) {
+            links.push({ from: from, to: to, type: 'FS', lag: 0 });
+        }
+
+        for (p = 1; p <= phases; p++) {
+            phase = { id: id(p), name: 'Phase ' + p, expanded: true, children: [] };
+
+            for (g = 1; g <= groups; g++) {
+                group = { id: id(p, g), name: 'Group ' + p + '.' + g, expanded: expandGroups === true, children: [] };
+                leaves = group.children;
+
+                for (t = 1; t <= tasks; t++) {
+                    leaves.push({
+                        id: id(p, g, t),
+                        name: 'Task ' + p + '.' + g + '.' + t,
+                        duration: 1 + next(8),
+                        // The first phase is finished, the second one is on its way.
+                        percentDone: p === 1 ? 100 : (p === 2 ? [0, 50, 100][next(3)] : 0),
+                        leaf: true
+                    });
+
+                    if (t > 1) {
+                        link(id(p, g, t - 1), id(p, g, t));
+                    }
+                }
+
+                phase.children.push(group);
+
+                // The second group starts when the first has done its first task; the others when the group
+                // before the previous one has finished: so some run side by side.
+                if (g === 2) {
+                    link(id(p, 1, 1), id(p, g, 1));
+                }
+                else if (g > 2) {
+                    link(id(p, g - 2, tasks), id(p, g, 1));
+                }
+            }
+
+            // A phase starts when the last two groups of the one before have finished.
+            if (p > 1) {
+                link(id(p - 1, groups, tasks), id(p, 1, 1));
+
+                if (groups > 1) {
+                    link(id(p - 1, groups - 1, tasks), id(p, 1, 1));
+                }
+            }
+
+            roots.push(phase);
+        }
+
+        return {
+            key: 'wbs',
+            title: (phases * groups * tasks) + ' tasks in ' + phases + ' phases',
+            description: 'Phases, groups and tasks, with a fixed seed.',
+            projectStart: '2026-01-05',
+            tasks: roots,
+            dependencies: links
+        };
+    },
+
     privates: {
         leaf: function (id, duration, extra) {
             return Ext.apply({ id: id, name: id, duration: duration, leaf: true }, extra);

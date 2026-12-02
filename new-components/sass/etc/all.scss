@@ -289,3 +289,12 @@ $nc-kanban-collapsed-width: 44px !default;
 
 // Width of a column on a phone, as a share of the board (the next one peeks out).
 $nc-kanban-phone-column-width: 85% !default;
+
+// ---------------------------------------------------------------------------
+// Gantt chart
+// ---------------------------------------------------------------------------
+
+// The border of the chart and the background of the timeline (the colors of the bars are the `styles`
+// config of the chart: a canvas cannot read SASS variables).
+$nc-gantt-border-color: #c8cbd0 !default;
+$nc-gantt-background: #fff !default;

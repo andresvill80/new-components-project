@@ -1,0 +1,21 @@
+// Styles of NC.gantt.Gantt and NC.gantt.Timeline. Shared by both toolkits.
+//
+//   .nc-gantt                 the chart (tree on the left, timeline on the right)
+//     .nc-gantt-tree          the tree of tasks
+//     .nc-gantt-timeline      the timeline (a draw container)
+//       .nc-gantt-scroller    its horizontal scrollbar
+
+.nc-gantt {
+    box-sizing: border-box;
+    border: 1px solid $nc-gantt-border-color;
+}
+
+.nc-gantt-timeline {
+    background: $nc-gantt-background;
+    cursor: grab;
+}
+
+.nc-gantt-scroller {
+    background: $nc-gantt-background;
+    border-top: 1px solid $nc-gantt-border-color;
+}

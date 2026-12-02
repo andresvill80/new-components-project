@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.0
+- Gantt Chart, stage 1 of 3 (read-only): `nc-gantt`, the tasks of a project in a tree with a timeline of bars and links beside it, for Classic and Modern. The rows stay level while scrolling, opening and closing summaries; the timeline draws only the rows and dates in view; two-row header at four zoom levels (day, week, month, quarter) and a fit to the project; progress, summary and milestone shapes; critical path; weekends and holidays shaded; today line; selection shared with the tree; the project is scheduled by itself when tasks or links change. `NC.gantt.TimeAxis` and `NC.gantt.Geometry` hold the scale and the shapes; `NC.gantt.Timeline` is the same class in both toolkits. `NC.schedule.Fixtures.generateWbs` makes a project with three levels of summaries.
+
 ## 0.14.0
 - PERT Chart: `nc-pertchart`, the tasks of a project as boxes (early start, duration, early finish, name, late start, slack, late finish) linked by arrows from left to right, with the critical path in red, milestones as diamonds, pan, wheel and pinch zoom, hover highlight, selection, keyboard and screen reader support, a message instead of the drawing when the scheduler finds a problem, and image export. It schedules the project by itself when the tasks or links change. One class for Classic and Modern, on `Ext.draw.Container`; `NC.pert.Layout` does the layering, the ordering of each layer to reduce crossings, and the routes of the arrows. The package now requires `charts`. `NC.schedule.Fixtures.generateStreams` makes a project of parallel streams for charts.
 
