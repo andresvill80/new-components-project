@@ -1,0 +1,1154 @@
+/**
+ * The right half of a Gantt chart: a two-row time header, a bar for every task, and the links between
+ * them, drawn with `Ext.draw`. It is the same class in Classic and Modern. {@link NC.gantt.Gantt}
+ * puts it next to the task tree and keeps the two together; it can also be used on its own with a
+ * list of rows of its own height.
+ *
+ * ## Which rows
+ *
+ * The rows are the nodes that the tree store has in its flat data (the ones whose parents are open):
+ * row `i` is `taskStore.getAt(i)`, the same as the row `i` of a tree that shows that store. A row is
+ * `rowHeight` pixels high, under a header that is `headerHeight` pixels high. The timeline does not
+ * scroll the rows itself: it is told how far they are scrolled with {@link #setScrollTop}, and it
+ * asks for more with the {@link #event-verticalscroll} event when the user turns the wheel or drags
+ * on it. Horizontally it scrolls itself, with a scrollbar of its own under the bars.
+ *
+ * ## What is drawn
+ *
+ * Only what is in view: the rows between the top and the bottom, and the dates between the left and
+ * the right, which makes it as quick with a thousand tasks as with ten. It is drawn again, at most
+ * once every few milliseconds, when the scroll or the data change.
+ *
+ * - **Bars** go from the `start` to the `end` of a task (the fields that `NC.schedule.Scheduler`
+ *   writes), with the part that is done in a darker color. A summary task is a bracket and a
+ *   milestone is a diamond. The critical ones are red.
+ * - **Links** are arrows from the end of a task to the start of the next, routed around the bars. A
+ *   link to a task that is inside a closed summary goes to the row of that summary.
+ * - **Shading** of the days that are not worked (weekends and the holidays of the calendar), and a
+ *   line for today.
+ *
+ * The chart does its own hit testing, as the one of the draw package does not know about scrolling.
+ */
+Ext.define('NC.gantt.Timeline', {
+    extend: 'Ext.draw.Container',
+    xtype: 'nc-gantttimeline',
+
+    requires: [
+        'Ext.Array',
+        'Ext.Date',
+        'Ext.Function',
+        'Ext.Object',
+        'Ext.String',
+        'Ext.data.StoreManager',
+        'Ext.draw.Container',
+        'Ext.draw.TextMeasurer',
+        'NC.gantt.Geometry',
+        'NC.gantt.TimeAxis',
+        'NC.schedule.Calendar'
+    ],
+
+    /**
+     * @event rowselect
+     * Fires when the user clicks a row or a bar.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {NC.schedule.Task} task The task of the row.
+     */
+
+    /**
+     * @event verticalscroll
+     * Fires when the user asks to scroll the rows, with the wheel or by dragging. The timeline does
+     * not scroll them: whoever has the rows does it (a Gantt scrolls its tree).
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {Number} distance Pixels, positive to scroll down.
+     */
+
+    /**
+     * @event zoomrequest
+     * Fires when the user asks to zoom with Ctrl and the wheel.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {Number} step `1` to zoom in and `-1` to zoom out.
+     */
+
+    /**
+     * @event zoomchange
+     * Fires after the zoom changed.
+     * @param {NC.gantt.Timeline} timeline This timeline.
+     * @param {String} level The zoom level.
+     */
+
+    /**
+     * @property {Number} scrollbarHeight
+     * Room kept at the bottom for the horizontal scrollbar.
+     */
+    scrollbarHeight: 16,
+
+    /**
+     * @property {String} todayText
+     * The label of the line of today.
+     */
+    todayText: 'Today',
+
+    config: {
+        /**
+         * @cfg {NC.schedule.TaskStore} taskStore
+         * The tasks; the rows are the nodes it has in its flat data.
+         */
+        taskStore: null,
+
+        /**
+         * @cfg {NC.schedule.DependencyStore} dependencyStore
+         * The links.
+         */
+        dependencyStore: null,
+
+        /**
+         * @cfg {NC.schedule.Calendar/Object} calendar
+         * Tells which days are not worked (Monday to Friday by default).
+         */
+        calendar: null,
+
+        /**
+         * @cfg {Number} rowHeight
+         * Height of a row, which has to be the one of the rows of the tree next to it.
+         */
+        rowHeight: 28,
+
+        /**
+         * @cfg {Number} headerHeight
+         * Height of the header, which has to be the one of the headers of the tree.
+         */
+        headerHeight: 48,
+
+        /**
+         * @cfg {String} zoomLevel
+         * `'day'`, `'week'`, `'month'` or `'quarter'` (see {@link NC.gantt.TimeAxis}).
+         */
+        zoomLevel: 'week',
+
+        /**
+         * @cfg {Number} dayWidth
+         * Pixels per day, to zoom between the levels. `null` for the one of the level.
+         */
+        dayWidth: null,
+
+        /**
+         * @cfg {Number} rangePadding
+         * Days kept free before the start and after the end of the project.
+         */
+        rangePadding: 7,
+
+        /**
+         * @cfg {Boolean} showCriticalPath
+         * `true` to draw the critical tasks and links in red.
+         */
+        showCriticalPath: true,
+
+        /**
+         * @cfg {Boolean} showToday
+         * `true` to draw a line at today.
+         */
+        showToday: true,
+
+        /**
+         * @cfg {Boolean} showNonWorkingTime
+         * `true` to shade the days that are not worked.
+         */
+        showNonWorkingTime: true,
+
+        /**
+         * @cfg {Boolean} showLabels
+         * `true` to write the name of a task to the right of its bar when there is room.
+         */
+        showLabels: true,
+
+        /**
+         * @cfg {Object} styles
+         * The colors and the font (a canvas cannot read SASS variables). Any of: `barFill`,
+         * `barStroke`, `progressFill`, `criticalFill`, `criticalStroke`, `criticalProgress`,
+         * `summaryFill`, `milestoneFill`, `link`, `criticalLink`, `nonWorking`, `today`, `gridLine`,
+         * `rowLine`, `selectedRow`, `selected`, `headerFill`, `headerText`, `headerLine`, `text` and
+         * `fontFamily`.
+         */
+        styles: {},
+
+        /**
+         * @cfg {Object} scheduleResult
+         * The result of `NC.schedule.Scheduler.schedule`: the project dates (they decide how far the
+         * scale goes) and the day numbers that tell which links decide the dates.
+         */
+        scheduleResult: null,
+
+        /**
+         * @cfg {String/Number} selectedId
+         * The id of the task that is selected (its row is shaded and its bar has a border).
+         */
+        selectedId: null
+    },
+
+    tlStyleDefaults: {
+        barFill: '#64b5f6',
+        barStroke: '#1976d2',
+        progressFill: '#1565c0',
+        criticalFill: '#ef9a9a',
+        criticalStroke: '#c62828',
+        criticalProgress: '#b71c1c',
+        summaryFill: '#455a64',
+        milestoneFill: '#1565c0',
+        link: '#78909c',
+        criticalLink: '#c62828',
+        nonWorking: '#eef0f3',
+        today: '#e53935',
+        gridLine: '#e3e6ea',
+        rowLine: '#e3e6ea',
+        selectedRow: '#e3f2fd',
+        selected: '#0d47a1',
+        headerFill: '#f4f5f7',
+        headerText: '#37474f',
+        headerLine: '#c8cbd0',
+        text: '#202124',
+        fontFamily: 'Arial, Helvetica, sans-serif'
+    },
+
+    constructor: function (config) {
+        var me = this;
+
+        me.scrollTop = 0;
+        me.scrollLeft = 0;
+        me.tlLinks = [];
+        me.tlBars = [];
+
+        me.axis = Ext.create('NC.gantt.TimeAxis');
+
+        me.callParent([config]);
+
+        me.on('bodyresize', me.onTimelineResize, me);
+
+        // The size may be there already (Modern knows it as it is created).
+        if (me.size) {
+            me.onTimelineResize(me, me.size);
+        }
+    },
+
+    applyStyles: function (styles) {
+        return Ext.apply({}, styles, this.tlStyleDefaults);
+    },
+
+    applyTaskStore: function (store) {
+        return store ? Ext.data.StoreManager.lookup(store) : null;
+    },
+
+    applyDependencyStore: function (store) {
+        return store ? Ext.data.StoreManager.lookup(store) : null;
+    },
+
+    applyCalendar: function (calendar) {
+        return calendar && !calendar.isCalendar && !(calendar instanceof NC.schedule.Calendar)
+            ? Ext.create('NC.schedule.Calendar', calendar)
+            : calendar;
+    },
+
+    updateTaskStore: function (store) {
+        var me = this;
+
+        Ext.destroy(me.tlTaskListeners);
+        me.tlTaskListeners = null;
+
+        if (store) {
+            me.tlTaskListeners = store.on({
+                datachanged: 'onTimelineRows',
+                refresh: 'onTimelineRows',
+                nodeexpand: 'onTimelineRows',
+                nodecollapse: 'onTimelineRows',
+                nodeappend: 'onTimelineRows',
+                nodeinsert: 'onTimelineRows',
+                noderemove: 'onTimelineRows',
+                rootchange: 'onTimelineRows',
+                update: 'onTimelineChange',
+                scope: me,
+                destroyable: true
+            });
+        }
+
+        me.onTimelineRows();
+    },
+
+    updateDependencyStore: function (store) {
+        var me = this;
+
+        Ext.destroy(me.tlLinkListeners);
+        me.tlLinkListeners = null;
+
+        if (store) {
+            me.tlLinkListeners = store.on({
+                datachanged: 'onTimelineRows',
+                refresh: 'onTimelineRows',
+                update: 'onTimelineRows',
+                scope: me,
+                destroyable: true
+            });
+        }
+
+        me.onTimelineRows();
+    },
+
+    updateScheduleResult: function () {
+        this.updateTimelineRange();
+        this.requestTimelineDraw();
+    },
+
+    updateZoomLevel: function () {
+        this.updateTimelineRange();
+        this.requestTimelineDraw();
+    },
+
+    updateDayWidth: function () {
+        this.updateTimelineRange();
+        this.requestTimelineDraw();
+    },
+
+    updateRangePadding: function () {
+        this.updateTimelineRange();
+        this.requestTimelineDraw();
+    },
+
+    updateRowHeight: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateHeaderHeight: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateCalendar: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateStyles: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateShowCriticalPath: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateShowToday: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateShowNonWorkingTime: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateShowLabels: function () {
+        this.requestTimelineDraw();
+    },
+
+    updateSelectedId: function () {
+        this.requestTimelineDraw();
+    },
+
+    // The rows or the links changed: the rows of the links are worked out again.
+    onTimelineRows: function () {
+        this.tlLinksDirty = true;
+        this.requestTimelineDraw();
+    },
+
+    // A record changed: only its bar moves.
+    onTimelineChange: function () {
+        this.requestTimelineDraw();
+    },
+
+    /**
+     * Draws again soon (changes that come together make one drawing).
+     * @private
+     */
+    requestTimelineDraw: function () {
+        var me = this;
+
+        if (me.tlReady && !me.destroyed) {
+            me.tlBuffered = me.tlBuffered || Ext.Function.createBuffered(me.drawTimeline, 16, me);
+            me.tlBuffered();
+        }
+    },
+
+    // ---------------------------------------------------------------------------------------
+    // Set up
+
+    onTimelineResize: function (timeline, size) {
+        var me = this;
+
+        if (!me.tlReady) {
+            me.tlReady = true;
+            me.initTimelineElement();
+            me.updateTimelineRange();
+        }
+
+        me.drawTimeline();
+    },
+
+    initTimelineElement: function () {
+        var me = this,
+            el = me.element;
+
+        // The scrollbar of the timeline: a box with a very wide child. Its scroll position is the one
+        // of the timeline, and it gives wheel, keyboard and touch scrolling for free.
+        me.tlScroller = el.createChild({
+            tag: 'div',
+            cls: 'nc-gantt-scroller',
+            // Above the canvas (the draw surface is a layer with z-index 1 that is added later and would
+            // cover it), with a background of its own so the bars do not show through.
+            style: 'position:absolute;left:0;right:0;bottom:0;z-index:30;height:' + me.scrollbarHeight +
+                'px;overflow-x:scroll;overflow-y:hidden;background:#fff;'
+        });
+
+        me.tlSpacer = me.tlScroller.createChild({
+            tag: 'div',
+            style: 'height:1px;width:1px;'
+        });
+
+        me.tlScroller.on('scroll', me.onTimelineScrollerScroll, me);
+
+        el.on({
+            wheel: me.onTimelineWheel,
+            click: me.onTimelineClick,
+            mousedown: me.onTimelinePress,
+            touchstart: me.onTimelinePress,
+            dragstart: me.onTimelineDragStart,
+            drag: me.onTimelineDrag,
+            dragend: me.onTimelineDragEnd,
+            scope: me
+        });
+    },
+
+    // The scale goes from a little before the start of the project to a little after its end.
+    updateTimelineRange: function () {
+        var me = this,
+            axis = me.axis,
+            result = me.getScheduleResult(),
+            pad = me.getRangePadding(),
+            today = Ext.Date.clearTime(new Date()),
+            start = result && result.ok ? result.projectStart : today,
+            end = result && result.ok ? result.projectFinish : Ext.Date.add(today, Ext.Date.DAY, 60);
+
+        axis.setZoomLevel(me.getZoomLevel());
+        axis.setDayWidth(me.getDayWidth());
+        axis.setStart(Ext.Date.add(start, Ext.Date.DAY, -pad));
+        axis.setEnd(Ext.Date.add(end, Ext.Date.DAY, pad * 2));
+
+        if (me.tlSpacer) {
+            me.tlSpacer.setWidth(Math.ceil(axis.getWidth()));
+        }
+    },
+
+    // ---------------------------------------------------------------------------------------
+    // Scroll and zoom
+
+    /**
+     * Tells the timeline how far the rows are scrolled up (the scroll of the tree).
+     * @param {Number} top Pixels.
+     */
+    setScrollTop: function (top) {
+        if (top !== this.scrollTop) {
+            this.scrollTop = top;
+            this.requestTimelineDraw();
+        }
+    },
+
+    /**
+     * Gets how far the timeline is scrolled to the right.
+     * @return {Number} Pixels.
+     */
+    getScrollLeft: function () {
+        return this.scrollLeft;
+    },
+
+    /**
+     * Gets the time scale.
+     * @return {NC.gantt.TimeAxis}
+     */
+    getAxis: function () {
+        return this.axis;
+    },
+
+    onTimelineScrollerScroll: function () {
+        this.scrollLeft = this.tlScroller.getScrollLeft();
+        this.requestTimelineDraw();
+    },
+
+    getTimelineViewWidth: function () {
+        return (this.size || this.element.getSize()).width;
+    },
+
+    /**
+     * Scrolls horizontally so a date is at the left of the view, or in the middle.
+     * @param {Date} date
+     * @param {Boolean} [center=false] `true` to put it in the middle.
+     */
+    scrollToDate: function (date, center) {
+        var me = this,
+            width = me.getTimelineViewWidth(),
+            x = me.axis.dateToX(date) - (center ? width / 2 : 24);
+
+        me.setTimelineScrollLeft(x);
+    },
+
+    setTimelineScrollLeft: function (x) {
+        var me = this,
+            max = Math.max(0, me.axis.getWidth() - me.getTimelineViewWidth()),
+            left = Math.max(0, Math.min(max, Math.round(x)));
+
+        me.scrollLeft = left;
+
+        if (me.tlScroller) {
+            me.tlScroller.setScrollLeft(left);
+        }
+
+        me.requestTimelineDraw();
+    },
+
+    /**
+     * Zooms to a level, or to a number of pixels per day, keeping the date in the middle of the view
+     * where it is.
+     * @param {String} level `'day'`, `'week'`, `'month'` or `'quarter'`.
+     * @param {Number} [dayWidth] Pixels per day, to use instead of the one of the level.
+     */
+    zoomTo: function (level, dayWidth) {
+        var me = this,
+            width = me.getTimelineViewWidth(),
+            middle = me.tlReady ? me.axis.xToDate(me.scrollLeft + width / 2) : null;
+
+        me.setDayWidth(dayWidth || null);
+        me.setZoomLevel(level);
+
+        // The scrollbar needs its new width before it can be moved.
+        me.updateTimelineRange();
+
+        if (middle) {
+            me.scrollToDate(middle, true);
+        }
+
+        me.fireEvent('zoomchange', me, level);
+    },
+
+    /**
+     * Zooms so the whole project is in view.
+     */
+    fitProject: function () {
+        var me = this,
+            result = me.getScheduleResult(),
+            days, width, dayWidth;
+
+        if (!result || !result.ok) {
+            return;
+        }
+
+        days = Ext.Date.diff(result.projectStart, result.projectFinish, Ext.Date.DAY) + 3;
+        width = me.getTimelineViewWidth();
+        dayWidth = Math.max(0.3, Math.min(80, (width - 24) / days));
+
+        me.setDayWidth(dayWidth);
+        me.setZoomLevel(me.axis.getLevelFor(dayWidth));
+        me.updateTimelineRange();
+        me.scrollToDate(Ext.Date.add(result.projectStart, Ext.Date.DAY, -1), false);
+        me.fireEvent('zoomchange', me, me.getZoomLevel());
+    },
+
+    // ---------------------------------------------------------------------------------------
+    // The mouse and the touch screen
+
+    onTimelineWheel: function (e) {
+        var me = this,
+            dx = Ext.isNumber(e.deltaX) ? e.deltaX : 0,
+            dy = Ext.isNumber(e.deltaY) ? e.deltaY : e.getWheelDeltas().y;
+
+        e.stopEvent();
+
+        if (e.ctrlKey && dy) {
+            me.fireEvent('zoomrequest', me, dy < 0 ? 1 : -1);
+        }
+        else if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+            me.setTimelineScrollLeft(me.scrollLeft + (dx || dy));
+        }
+        else if (dy) {
+            me.fireEvent('verticalscroll', me, dy);
+        }
+    },
+
+    // Where a press starts: in the strip of the scrollbar, which does its own dragging. The drag of the
+    // background must not move the timeline as well: the target of a drag event is not always the
+    // scrollbar, so it is the place of the press that tells.
+    onTimelinePress: function (e) {
+        var me = this,
+            bottom = me.element.getY() + (me.size || me.element.getSize()).height;
+
+        me.tlPressInScrollbar = !!e.getTarget('.nc-gantt-scroller') || e.getY() >= bottom - me.scrollbarHeight;
+    },
+
+    onTimelineDragStart: function (e) {
+        if (!this.tlPressInScrollbar) {
+            this.tlDragging = true;
+            this.tlLast = e.getXY();
+        }
+    },
+
+    onTimelineDrag: function (e) {
+        var me = this,
+            xy = e.getXY();
+
+        if (me.tlDragging && me.tlLast) {
+            me.setTimelineScrollLeft(me.scrollLeft - (xy[0] - me.tlLast[0]));
+
+            if (xy[1] !== me.tlLast[1]) {
+                me.fireEvent('verticalscroll', me, me.tlLast[1] - xy[1]);
+            }
+
+            me.tlLast = xy;
+        }
+    },
+
+    // The click that follows a drag is not a click on a row.
+    onTimelineDragEnd: function () {
+        var me = this;
+
+        me.tlDragging = false;
+        me.tlJustDragged = true;
+
+        Ext.defer(function () {
+            me.tlJustDragged = false;
+        }, 80);
+    },
+
+    onTimelineClick: function (e) {
+        var me = this,
+            xy = me.getSurface('main').getEventXY(e),
+            hh = me.getHeaderHeight(),
+            store = me.getTaskStore(),
+            row, record;
+
+        if (me.tlJustDragged || !store || xy[1] < hh) {
+            return;
+        }
+
+        row = Math.floor((xy[1] - hh + me.scrollTop) / me.getRowHeight());
+        record = row >= 0 && row < store.getCount() ? store.getAt(row) : null;
+
+        if (record) {
+            me.fireEvent('rowselect', me, record);
+        }
+    },
+
+    // ---------------------------------------------------------------------------------------
+    // Drawing
+
+    /**
+     * Draws the timeline: the rows and the dates that are in view.
+     */
+    drawTimeline: function () {
+        var me = this,
+            size = me.size,
+            surface, state;
+
+        if (!me.tlReady || me.destroyed || !size || !size.width || !size.height) {
+            return;
+        }
+
+        surface = me.getSurface('main');
+        surface.removeAll(true);
+
+        state = me.getTimelineState(size);
+
+        me.drawTimelineRows(surface, state);
+        me.drawTimelineShading(surface, state);
+        me.drawTimelineLinks(surface, state);
+        me.drawTimelineBars(surface, state);
+        me.drawTimelineHeader(surface, state);
+
+        surface.setDirty(true);
+        me.renderFrame();
+    },
+
+    // The numbers that the parts of the drawing share.
+    getTimelineState: function (size) {
+        var me = this,
+            store = me.getTaskStore(),
+            rowHeight = me.getRowHeight(),
+            headerHeight = me.getHeaderHeight(),
+            count = store ? store.getCount() : 0,
+            rowsHeight = Math.max(0, size.height - headerHeight - me.scrollbarHeight);
+
+        return {
+            width: size.width,
+            height: size.height,
+            rowHeight: rowHeight,
+            headerHeight: headerHeight,
+            rowsHeight: rowsHeight,
+            count: count,
+            store: store,
+            styles: me.getStyles(),
+            left: me.scrollLeft,
+            dayWidth: me.axis.getDayPixels(),
+            visible: NC.gantt.Geometry.getVisibleRows(me.scrollTop, rowsHeight, rowHeight, count),
+            result: me.getScheduleResult(),
+            shapes: {}
+        };
+    },
+
+    // The shape of the bar of a row, or `null` if the task has no dates. It is the same wherever it
+    // is asked for, so it is kept for the drawing.
+    getRowShape: function (state, row) {
+        var me = this,
+            record, kind, start, end, left, right, rowTop;
+
+        if (state.shapes[row] !== undefined) {
+            return state.shapes[row];
+        }
+
+        record = state.store.getAt(row);
+        start = record && record.get('start');
+        end = record && record.get('end');
+
+        if (!start || !end) {
+            state.shapes[row] = null;
+
+            return null;
+        }
+
+        kind = record.hasChildNodes() ? 'summary' : (record.get('milestone') ? 'milestone' : 'bar');
+        rowTop = state.headerHeight + row * state.rowHeight - me.scrollTop;
+        left = me.axis.dateToX(start) - state.left;
+        right = me.axis.dateToX(end) + state.dayWidth - state.left;
+
+        if (kind === 'milestone') {
+            left += state.dayWidth / 2;
+        }
+
+        state.shapes[row] = NC.gantt.Geometry.getShape(kind, left, right, rowTop, state.rowHeight,
+            record.get('percentDone'));
+        state.shapes[row].record = record;
+        state.shapes[row].row = row;
+
+        return state.shapes[row];
+    },
+
+    // The bands of the rows: the selected one, and a line under each.
+    drawTimelineRows: function (surface, state) {
+        var me = this,
+            styles = state.styles,
+            selected = me.getSelectedId(),
+            lines = '',
+            row, top, record;
+
+        for (row = state.visible.first; row <= state.visible.last; row++) {
+            top = state.headerHeight + row * state.rowHeight - me.scrollTop;
+            record = state.store.getAt(row);
+
+            if (selected !== null && selected !== undefined && record && String(record.getId()) === String(selected)) {
+                surface.add({
+                    type: 'rect',
+                    x: 0,
+                    y: top,
+                    width: state.width,
+                    height: state.rowHeight,
+                    fillStyle: styles.selectedRow,
+                    zIndex: 1
+                });
+            }
+
+            lines += 'M0,' + (top + state.rowHeight - 0.5) + ' L' + state.width + ',' + (top + state.rowHeight - 0.5) + ' ';
+        }
+
+        if (lines) {
+            surface.add({
+                type: 'path',
+                path: lines,
+                fillStyle: 'none',
+                strokeStyle: styles.rowLine,
+                lineWidth: 1,
+                zIndex: 2
+            });
+        }
+    },
+
+    // The days that are not worked (when a day is wide enough to see), the lines between the units of
+    // the header, and the line of today.
+    drawTimelineShading: function (surface, state) {
+        var me = this,
+            axis = me.axis,
+            styles = state.styles,
+            calendar = me.getCalendar() || me.getDefaultCalendar(),
+            left = state.left,
+            dayWidth = state.dayWidth,
+            first = Math.max(0, Math.floor(left / dayWidth)),
+            last = Math.ceil((left + state.width) / dayWidth),
+            flags = [],
+            vertical = '',
+            today, x, day;
+
+        if (me.getShowNonWorkingTime() && dayWidth >= 5) {
+            for (day = first; day <= last; day++) {
+                flags.push(!calendar.isWorkingDay(Ext.Date.add(axis.getStart(), Ext.Date.DAY, day)));
+            }
+
+            Ext.Array.each(NC.gantt.Geometry.getRuns(flags), function (run) {
+                surface.add({
+                    type: 'rect',
+                    x: (first + run.start) * dayWidth - left,
+                    y: state.headerHeight,
+                    width: run.count * dayWidth,
+                    height: state.rowsHeight,
+                    fillStyle: styles.nonWorking,
+                    zIndex: 0
+                });
+            });
+        }
+
+        Ext.Array.each(axis.getTicks(left, left + state.width).bottom, function (tick) {
+            vertical += 'M' + (Math.round(tick.x - left) + 0.5) + ',' + state.headerHeight + ' L' +
+                (Math.round(tick.x - left) + 0.5) + ',' + (state.headerHeight + state.rowsHeight) + ' ';
+        });
+
+        if (vertical) {
+            surface.add({
+                type: 'path',
+                path: vertical,
+                fillStyle: 'none',
+                strokeStyle: styles.gridLine,
+                lineWidth: 1,
+                zIndex: 2
+            });
+        }
+
+        if (me.getShowToday()) {
+            today = Ext.Date.clearTime(new Date());
+            x = axis.dateToX(today) + dayWidth / 2 - left;
+
+            if (x >= 0 && x <= state.width) {
+                surface.add({
+                    type: 'path',
+                    path: 'M' + x + ',' + state.headerHeight + ' L' + x + ',' + (state.headerHeight + state.rowsHeight),
+                    fillStyle: 'none',
+                    strokeStyle: styles.today,
+                    lineWidth: 2,
+                    zIndex: 4
+                });
+            }
+        }
+    },
+
+    getDefaultCalendar: function () {
+        return this.tlCalendar || (this.tlCalendar = Ext.create('NC.schedule.Calendar'));
+    },
+
+    // The rows of the links: a link to a task that is not a row (it is inside a closed summary) goes to
+    // the row of that summary. They only change when the rows or the links do, not when scrolling.
+    buildTimelineLinks: function (state) {
+        var store = state.store,
+            links = this.getDependencyStore(),
+            rowOf = {},
+            cache = {},
+            list = [],
+            i;
+
+        for (i = 0; i < state.count; i++) {
+            rowOf[String(store.getAt(i).getId())] = i;
+        }
+
+        function rowFor(id) {
+            var node, row;
+
+            if (cache[id] !== undefined) {
+                return cache[id];
+            }
+
+            row = rowOf[id];
+            node = row === undefined ? store.getNodeById(id) : null;
+
+            while (node && row === undefined) {
+                node = node.parentNode;
+                row = node ? rowOf[String(node.getId())] : undefined;
+            }
+
+            cache[id] = row;
+
+            return row;
+        }
+
+        Ext.Array.each(links ? links.getRange() : [], function (link) {
+            var from = String(link.get('from')),
+                to = String(link.get('to')),
+                fromRow = rowFor(from),
+                toRow = rowFor(to);
+
+            if (link.get('type') === 'FS' && fromRow !== undefined && toRow !== undefined && fromRow !== toRow) {
+                list.push({ from: from, to: to, fromRow: fromRow, toRow: toRow, lag: link.get('lag') || 0 });
+            }
+        });
+
+        return list;
+    },
+
+    drawTimelineLinks: function (surface, state) {
+        var me = this,
+            geometry = NC.gantt.Geometry,
+            styles = state.styles,
+            critical = me.getShowCriticalPath(),
+            result = state.result,
+            paths = { normal: '', hot: '' },
+            heads = { normal: '', hot: '' };
+
+        if (me.tlLinksDirty || me.tlLinksCount !== state.count) {
+            me.tlLinks = me.buildTimelineLinks(state);
+            me.tlLinksDirty = false;
+            me.tlLinksCount = state.count;
+        }
+
+        Ext.Array.each(me.tlLinks, function (link) {
+            var low = Math.min(link.fromRow, link.toRow),
+                high = Math.max(link.fromRow, link.toRow),
+                from, to, route, hot, info;
+
+            if (high < state.visible.first || low > state.visible.last) {
+                return;
+            }
+
+            from = me.getRowShape(state, link.fromRow);
+            to = me.getRowShape(state, link.toRow);
+
+            if (!from || !to) {
+                return;
+            }
+
+            route = geometry.getRoute(from, to, state.rowHeight);
+
+            // Off to the side of the view altogether: not drawn.
+            if (route[route.length - 1][0] < 0 && route[0][0] < 0) {
+                return;
+            }
+
+            // A link is critical if both its tasks are and it decides when the second one starts.
+            info = result && result.ok ? result.tasks : null;
+            hot = !!(critical && info && info[link.from] && info[link.to] && info[link.from].critical &&
+                info[link.to].critical && info[link.to].esIndex === info[link.from].efIndex + link.lag);
+
+            paths[hot ? 'hot' : 'normal'] += geometry.toPath(route) + ' ';
+            heads[hot ? 'hot' : 'normal'] += geometry.getArrow(route[route.length - 1]) + ' ';
+        });
+
+        Ext.Array.each(['normal', 'hot'], function (kind) {
+            var color = kind === 'hot' ? styles.criticalLink : styles.link;
+
+            if (paths[kind]) {
+                surface.add({
+                    type: 'path',
+                    path: paths[kind],
+                    fillStyle: 'none',
+                    strokeStyle: color,
+                    lineWidth: kind === 'hot' ? 1.8 : 1.2,
+                    zIndex: 5
+                });
+                surface.add({
+                    type: 'path',
+                    path: heads[kind],
+                    fillStyle: color,
+                    strokeStyle: color,
+                    lineWidth: 1,
+                    zIndex: 5
+                });
+            }
+        });
+    },
+
+    drawTimelineBars: function (surface, state) {
+        var me = this,
+            row, shape;
+
+        me.tlBars = [];
+
+        for (row = state.visible.first; row <= state.visible.last; row++) {
+            shape = me.getRowShape(state, row);
+
+            if (shape && shape.right >= -40 && shape.left <= state.width) {
+                me.drawTimelineBar(surface, state, shape);
+            }
+        }
+    },
+
+    drawTimelineBar: function (surface, state, shape) {
+        var me = this,
+            styles = state.styles,
+            record = shape.record,
+            hot = me.getShowCriticalPath() && record.get('critical'),
+            selected = String(record.getId()) === String(me.getSelectedId()),
+            stroke = selected ? styles.selected : (hot ? styles.criticalStroke : styles.barStroke),
+            lineWidth = selected ? 2 : 1,
+            top = shape.top,
+            bottom = shape.top + shape.height,
+            name;
+
+        if (shape.kind === 'milestone') {
+            surface.add({
+                type: 'path',
+                path: 'M' + shape.cx + ',' + shape.top + ' L' + shape.right + ',' + shape.cy + ' L' + shape.cx + ',' + bottom +
+                    ' L' + shape.left + ',' + shape.cy + ' Z',
+                fillStyle: hot ? styles.criticalStroke : styles.milestoneFill,
+                strokeStyle: selected ? styles.selected : (hot ? styles.criticalProgress : styles.milestoneFill),
+                lineWidth: lineWidth,
+                zIndex: 6
+            });
+        }
+        else if (shape.kind === 'summary') {
+            surface.add({
+                type: 'rect',
+                x: shape.left,
+                y: top,
+                width: shape.width,
+                height: shape.height,
+                fillStyle: hot ? styles.criticalProgress : styles.summaryFill,
+                strokeStyle: selected ? styles.selected : 'none',
+                lineWidth: lineWidth,
+                zIndex: 6
+            });
+            // The ends of the bracket.
+            surface.add({
+                type: 'path',
+                path: 'M' + shape.left + ',' + bottom + ' L' + shape.left + ',' + (bottom + 5) + ' L' + (shape.left + 5) + ',' + bottom +
+                    ' Z M' + shape.right + ',' + bottom + ' L' + shape.right + ',' + (bottom + 5) + ' L' + (shape.right - 5) + ',' + bottom + ' Z',
+                fillStyle: hot ? styles.criticalProgress : styles.summaryFill,
+                strokeStyle: 'none',
+                zIndex: 6
+            });
+        }
+        else {
+            surface.add({
+                type: 'rect',
+                x: shape.left,
+                y: top,
+                width: shape.width,
+                height: shape.height,
+                radius: 2,
+                fillStyle: hot ? styles.criticalFill : styles.barFill,
+                strokeStyle: stroke,
+                lineWidth: lineWidth,
+                zIndex: 6
+            });
+
+            if (shape.progress > 0) {
+                surface.add({
+                    type: 'rect',
+                    x: shape.left,
+                    y: top,
+                    width: shape.progress,
+                    height: shape.height,
+                    radius: 2,
+                    fillStyle: hot ? styles.criticalProgress : styles.progressFill,
+                    zIndex: 7
+                });
+            }
+        }
+
+        if (me.getShowLabels() && state.dayWidth >= 8) {
+            name = record.get('name');
+
+            surface.add({
+                type: 'text',
+                text: Ext.String.ellipsis(String(name || ''), 32),
+                x: shape.right + 6,
+                y: shape.cy,
+                fontSize: 11,
+                fontFamily: styles.fontFamily,
+                textAlign: 'left',
+                textBaseline: 'middle',
+                fillStyle: styles.text,
+                zIndex: 8
+            });
+        }
+    },
+
+    // The header: two rows of units, on top of everything.
+    drawTimelineHeader: function (surface, state) {
+        var me = this,
+            styles = state.styles,
+            left = state.left,
+            topHeight = Math.floor(state.headerHeight / 2),
+            ticks = me.axis.getTicks(left, left + state.width),
+            lines = 'M0,' + topHeight + ' L' + state.width + ',' + topHeight +
+                ' M0,' + (state.headerHeight - 0.5) + ' L' + state.width + ',' + (state.headerHeight - 0.5) + ' ';
+
+        surface.add({
+            type: 'rect',
+            x: 0,
+            y: 0,
+            width: state.width,
+            height: state.headerHeight,
+            fillStyle: styles.headerFill,
+            zIndex: 20
+        });
+
+        Ext.Array.each(ticks.top, function (tick) {
+            var x = tick.x - left;
+
+            lines += 'M' + Math.round(x) + ',0 L' + Math.round(x) + ',' + topHeight + ' ';
+
+            // The label stays in view while its unit is partly out of it, and is only written if it fits
+            // in what is left of the unit.
+            me.addTimelineLabel(surface, state, tick.label, Math.max(x, 0) + 6, topHeight / 2, 'left',
+                x + tick.width - Math.max(x, 0) - 6);
+        });
+
+        Ext.Array.each(ticks.bottom, function (tick) {
+            var x = tick.x - left;
+
+            lines += 'M' + Math.round(x) + ',' + topHeight + ' L' + Math.round(x) + ',' + state.headerHeight + ' ';
+
+            me.addTimelineLabel(surface, state, tick.label, x + tick.width / 2, topHeight + (state.headerHeight - topHeight) / 2,
+                'center', tick.width - 4, tick.shortLabel);
+        });
+
+        surface.add({
+            type: 'path',
+            path: lines,
+            fillStyle: 'none',
+            strokeStyle: styles.headerLine,
+            lineWidth: 1,
+            zIndex: 21
+        });
+    },
+
+    // Writes a label of the header. If there is not `room` pixels for it, the short one is written (if
+    // there is one and it fits), otherwise nothing.
+    addTimelineLabel: function (surface, state, text, x, y, align, room, shortText) {
+        var font = '11px ' + state.styles.fontFamily,
+            measure = Ext.draw.TextMeasurer;
+
+        if (room < measure.measureText(text, font).width) {
+            if (!shortText || room < measure.measureText(shortText, font).width) {
+                return;
+            }
+
+            text = shortText;
+        }
+
+        surface.add({
+            type: 'text',
+            text: text,
+            x: x,
+            y: y,
+            fontSize: 11,
+            fontFamily: state.styles.fontFamily,
+            textAlign: align,
+            textBaseline: 'middle',
+            fillStyle: state.styles.headerText,
+            zIndex: 22
+        });
+    },
+
+    doDestroy: function () {
+        var me = this;
+
+        Ext.destroy(me.tlTaskListeners, me.tlLinkListeners, me.tlScroller, me.axis);
+        me.tlTaskListeners = me.tlLinkListeners = me.tlScroller = me.tlSpacer = me.axis = null;
+        me.tlLinks = me.tlBars = null;
+
+        me.callParent();
+    }
+});

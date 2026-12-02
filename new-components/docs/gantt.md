@@ -1,0 +1,147 @@
+# Gantt Chart
+
+`nc-gantt` shows the tasks of a project as a tree on the left and a timeline on the right, with a bar for every task and the links between them. The two have the same rows and scroll together. It shows what the scheduling core (`NC.schedule`, see [scheduling-core.md](scheduling-core.md)) calculated, and it runs the scheduler itself when the tasks or the links change. Classic and Modern have the same configs, methods and events.
+
+> **Stage 1 of 3: read-only.** This version draws and navigates the project. Editing (moving bars, changing durations, inline editing in the tree) is stage 2, and creating links is stage 3. `readOnly` and the events of those stages (`beforetaskchange`, `taskchange`, `beforedependencyadd`, `dependencyadd`, `dependencyremove`) are not there yet.
+
+Classes:
+
+| Class | What it is |
+|---|---|
+| `NC.gantt.Gantt` (`nc-gantt`) | The chart: tree, splitter and timeline. One class per toolkit with the same API (a tree panel in Classic, a tree grid in Modern). |
+| `NC.gantt.Timeline` (`nc-gantttimeline`) | The right half: header, bars and links, drawn with `Ext.draw`. The same class in both toolkits. |
+| `NC.gantt.TimeAxis` | The time scale: pixels per day, date to x and back, the two rows of the header. Usable on its own. |
+| `NC.gantt.Geometry` | Bar shapes, link routes and visible rows as plain numbers. Usable on its own. |
+
+The package requires the `charts` package (for `Ext.draw`).
+
+## Quick start
+
+```javascript
+// Classic and Modern are the same
+var project = NC.schedule.Fixtures.createProject(NC.schedule.Fixtures.generateWbs(5, 5, 5, 4));
+
+Ext.create('NC.gantt.Gantt', {
+    renderTo: Ext.getBody(),
+    height: 520,                               // the chart needs a height
+    taskStore: project.taskStore,              // NC.schedule.TaskStore
+    dependencyStore: project.dependencyStore,  // NC.schedule.DependencyStore
+    projectStart: '2026-01-05',
+    calendar: { holidays: ['2026-02-16'] },
+    zoomLevel: 'week',
+    listeners: {
+        taskselect: function (gantt, task) { console.log(task.get('name')); }
+    }
+});
+```
+
+## Configs
+
+| Config | Type | Default | Description |
+|---|---|---|---|
+| `taskStore` | NC.schedule.TaskStore | `null` | The tasks. A task with subtasks is a summary. |
+| `dependencyStore` | NC.schedule.DependencyStore | `null` | The links. Only `'FS'` links are drawn. |
+| `calendar` | Calendar / Object | `null` | For the scheduler, and the days that are shaded (Monday to Friday by default). |
+| `projectStart` | Date / String | `null` | For the scheduler (today by default: pass it for a result that is the same every day). |
+| `rowHeight` | Number | `28` | Height of a row of the tree and of the timeline. |
+| `zoomLevel` | String | `'week'` | `'day'`, `'week'`, `'month'` or `'quarter'`. |
+| `columns` | Object[] | `null` | The columns of the tree. The default is the name, the start, the end, the duration and the progress. |
+| `showCriticalPath` | Boolean | `true` | Draw the critical tasks and links in red. |
+| `showToday` | Boolean | `true` | Draw a line at today. |
+| `showNonWorkingTime` | Boolean | `true` | Shade the days that are not worked (when a day is at least 5 pixels wide). |
+| `showLabels` | Boolean | `true` | Write the name of a task next to its bar when there is room. |
+| `autoSchedule` | Boolean | `true` | Run the scheduler (and write the results to the records) when the tasks or the links change. With `false` the chart only draws what the records have. |
+| `treeWidth` | Number | `540` | Width of the tree; the user can drag the splitter. |
+| `styles` | Object | `{}` | The colors of the timeline (see "Styling"). |
+
+## Methods
+
+| Method | Description |
+|---|---|
+| `zoomIn()` / `zoomOut()` | A step: day, week, month, quarter. The date in the middle of the view stays there. |
+| `zoomTo(level)` | Zoom to a level, keeping the date in the middle where it is. (`setZoomLevel(level)` is the config setter.) |
+| `fitProject()` | Zoom and scroll so the whole project is in view. The zoom then is between the levels, and `zoomLevel` becomes the nearest one. |
+| `scrollToDate(date, center)` | Scroll the timeline so the date is at the left edge, or in the middle. |
+| `scrollToTask(id)` | Open the parents of a task, scroll the tree to it and the timeline to its start. |
+| `selectTask(id)` / `getSelectedTask()` | Select a task (`null` clears it) and read the selection. |
+| `refresh()` | Schedule and draw now. It happens by itself on changes; call it after a change the chart cannot see (a record changed with `silent: true`). |
+| `getScheduleResult()` | The last result of `NC.schedule.Scheduler.schedule`. |
+| `getTimeline()` | The timeline component. |
+
+## Events
+
+| Event | Arguments | Description |
+|---|---|---|
+| `taskselect` | `gantt, task` | A task was selected in the tree, by a click on its bar or row, or with `selectTask`. `task` is `null` when the selection is cleared. |
+| `zoomchange` | `gantt, level` | The zoom changed. |
+| `schedulechange` | `gantt, result` | The project was scheduled again. |
+
+## How the tree and the timeline stay together
+
+- **Same rows.** The rows of the tree are the nodes that its store keeps in its flat data (the ones whose parents are open), and the timeline reads the same list: row `i` is `taskStore.getAt(i)`.
+- **Vertical scroll** belongs to the tree. The timeline is told how far it is scrolled, and the wheel or a vertical drag on the timeline is sent to the tree.
+- **Horizontal scroll** belongs to the timeline, which has its own scrollbar under the bars. A drag on the background, `Shift` and the wheel, and the scrollbar move it; `Ctrl` and the wheel zoom.
+- **Height of a row.** `rowHeight` is given to the tree with a style sheet, then the real height of a row and the distance from the top of the chart to the first row are measured, and the timeline uses what was measured. If the theme adds a border, the chart corrects the style sheet once so the rows get the height that was asked. This is why the bars are in line with the rows in any theme.
+
+## What is drawn
+
+Only what is in view: the rows between the top and the bottom, and the dates between the left and the right. It is drawn again, at most once every 16 ms, when the scroll or the data change, so a thousand tasks are as quick as ten (about 10 ms a drawing).
+
+- **Bars** go from the `start` to the `end` of a task (the fields `NC.schedule.Scheduler` writes). The part that is done is darker. A **summary** is a bracket, and a **milestone** is a diamond in the middle of its day.
+- **Critical** tasks and links are red. A link is critical when both tasks are and it decides when the second one starts.
+- **Links** are arrows from the end of a task to the start of the next, with elbows that go around the bars. A link to a task that is inside a closed summary goes to the row of that summary, as in MS Project.
+- **Header**: two rows, from the zoom level: days over weeks, weeks over months, months over years, quarters over years. A label is only written if it fits in its unit.
+- **Shading** of weekends and the holidays of the calendar, and a line for today.
+
+## Time scale
+
+| Level | Pixels per day | Top row | Bottom row |
+|---|---|---|---|
+| `day` | 40 | weeks | days |
+| `week` | 14 | months | weeks |
+| `month` | 4 | years | months |
+| `quarter` | 1.4 | years | quarters |
+
+`NC.gantt.TimeAxis` can be used alone: `dateToX(date)`, `xToDate(x)`, `getTicks(fromX, toX)` and `getWidth()`. A date takes its whole day: it is at `dateToX(date)` and its day ends one `dayWidth` later, and the end of a task (its last day, inclusive) is drawn to the end of that day. The scale goes from a week before the start of the project to two weeks after its end.
+
+## Styling
+
+A canvas cannot read SASS variables: the colors of the bars are the `styles` config. Any of: `barFill`, `barStroke`, `progressFill`, `criticalFill`, `criticalStroke`, `criticalProgress`, `summaryFill`, `milestoneFill`, `link`, `criticalLink`, `nonWorking`, `today`, `gridLine`, `rowLine`, `selectedRow`, `selected`, `headerFill`, `headerText`, `headerLine`, `text` and `fontFamily`.
+
+```javascript
+styles: { barFill: '#81c784', barStroke: '#2e7d32', progressFill: '#1b5e20' }
+```
+
+SASS variables in `sass/etc/all.scss`: `$nc-gantt-border-color` and `$nc-gantt-background`. Classes: `.nc-gantt`, `.nc-gantt-tree`, `.nc-gantt-timeline`, `.nc-gantt-scroller`.
+
+## Examples
+
+```javascript
+// Other columns in the tree
+{
+    xtype: 'nc-gantt',
+    taskStore: tasks,
+    dependencyStore: links,
+    columns: [
+        { xtype: 'treecolumn', text: 'Task', dataIndex: 'name', flex: 1 },
+        { text: 'Slack', dataIndex: 'totalSlack', width: 70 }
+    ]
+}
+```
+
+```javascript
+// Share the stores with a PERT chart: both follow any change
+var tasks = project.taskStore, links = project.dependencyStore;
+
+[{ xtype: 'nc-gantt', taskStore: tasks, dependencyStore: links },
+ { xtype: 'nc-pertchart', taskStore: tasks, dependencyStore: links }]
+```
+
+## Known limitations
+
+- Read-only (stage 1): no editing of dates, durations or links yet.
+- Only finish-to-start links; no resources, baselines, undo or printing.
+- The scale is the project plus a margin: tasks that are scheduled outside of it (a constraint far away) are not seen.
+- The tree needs real rows: a tree with `variableHeights`, grouping or filtering that hides rows the store still holds is not supported.
+- Touch: a one-finger drag moves the timeline and a tap selects a row, but the pinch to zoom is not done (use the zoom buttons).
+- A closed summary's links are drawn on its row, so two links that join the same pair of rows are drawn once.
