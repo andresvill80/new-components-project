@@ -31,6 +31,16 @@ Ext.define('MyApp.view.demo.DateRangeDemo', {
 
         me.callParent();
 
+        // Colors of the calendar on a dark page are set with CSS custom properties (see the docs).
+        Ext.util.CSS.createStyleSheet(
+            '.daterange-demo-dark { background: #202124; --nc-daterange-background: #202124; ' +
+            '--nc-daterange-color: #e8eaed; --nc-daterange-muted: #9aa0a6; ' +
+            '--nc-daterange-disabled: #5f6368; --nc-daterange-accent: #8ab4f8; ' +
+            '--nc-daterange-accent-text: #202124; --nc-daterange-range: #394457; ' +
+            '--nc-daterange-hover: #303134; --nc-daterange-border: #5f6368; ' +
+            '--nc-daterange-focus: #8ab4f8; }',
+            'demo-daterange-dark');
+
         me.add([
             me.section('Basic field, bound value', me.basic()),
             me.section('Limits: min / max, at most 14 days, at least two days', me.limits()),
@@ -39,7 +49,11 @@ Ext.define('MyApp.view.demo.DateRangeDemo', {
             me.section('Methods', me.methods()),
             me.section('Narrow field: one month (a screen under 600px wide always shows one)',
                 me.narrow()),
-            me.section('The calendar alone (3 months, week starts on Monday)', me.calendar())
+            me.section('The calendar alone (3 months, week starts on Monday)', me.calendar()),
+            me.section('Right to left: the days run from right to left, so the Left arrow goes ' +
+                'to the next day (the picker of a field is floated to the page, so the calendar ' +
+                'alone is shown)', me.themed('daterange-demo-rtl')),
+            me.section('Dark background (CSS custom properties)', me.themed('daterange-demo-dark'))
         ]);
     },
 
@@ -79,8 +93,10 @@ Ext.define('MyApp.view.demo.DateRangeDemo', {
         var me = this;
 
         return [
-            me.hint('Pick two days in the calendar, or type <code>start – end</code>. ' +
-                'The presets on the left fill the range with one click.'),
+            me.hint('Pick two days in the calendar, or type <code>start – end</code>: a hyphen, ' +
+                'an en dash or "to" between the dates all work, whatever the separator of the ' +
+                'field is (try <code>01/03/2026 - 15/03/2026</code>). The presets on the left ' +
+                'fill the range with one click.'),
             me.range({
                 label: 'Period',
                 placeholder: 'Select a period',
@@ -257,6 +273,22 @@ Ext.define('MyApp.view.demo.DateRangeDemo', {
                 monthsShown: 1
             })
         ];
+    },
+
+    // The calendar alone on a themed container (right to left, or dark).
+    themed: function (userCls) {
+        return [{
+            xtype: 'container',
+            userCls: userCls,
+            padding: 12,
+            items: [{
+                xtype: 'nc-rangecalendar',
+                monthsShown: 2,
+                listeners: {
+                    rangeselect: 'onRangeSelect'
+                }
+            }]
+        }];
     },
 
     calendar: function () {

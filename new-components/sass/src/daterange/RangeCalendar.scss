@@ -2,21 +2,38 @@
 // both toolkits: they render the same markup.
 //
 //   .nc-rangecalendar
-//     .nc-rc-body
-//       .nc-rc-presets              column of buttons (.nc-rc-preset)
-//       .nc-rc-months
-//         .nc-rc-month              one per month shown
-//           .nc-rc-head             .nc-rc-nav (.nc-rc-prev / .nc-rc-next) and .nc-rc-title
-//           table.nc-rc-grid        th = weekdays, td > button.nc-rc-day
+//     .nc-rc-content
+//       .nc-rc-body
+//         .nc-rc-presets              column of buttons (.nc-rc-preset)
+//         .nc-rc-months
+//           .nc-rc-month              one per month shown
+//             .nc-rc-head             .nc-rc-nav (.nc-rc-prev / .nc-rc-next) and .nc-rc-title
+//             table.nc-rc-grid        th = weekdays, td > button.nc-rc-day
+//     .nc-rc-live                     hidden live region that announces the months
 //
 // A day also has .nc-rc-today, -start, -end, -inrange, -pending (the first day picked while the
 // end is being picked), -disabled and, while hovering to pick the end, -preview(-start / -end).
+//
+// Colors can be set at run time (dark pages) with the custom properties --nc-daterange-background,
+// -color, -muted, -disabled, -accent, -accent-text, -range, -hover, -border and -focus; the SASS
+// variables are the fallback. Logical properties keep the layout right to left safe.
+
+// The arrow of the buttons: a chevron drawn with borders, so no icon font is needed.
+@mixin nc-rc-chevron-left {
+    margin-left: -2px;
+    transform: rotate(135deg);
+}
+
+@mixin nc-rc-chevron-right {
+    margin-left: -6px;
+    transform: rotate(-45deg);
+}
 
 .nc-rangecalendar {
     display: inline-block;
     box-sizing: border-box;
-    background: $nc-daterange-background;
-    color: $nc-daterange-color;
+    background: var(--nc-daterange-background, #{$nc-daterange-background});
+    color: var(--nc-daterange-color, #{$nc-daterange-color});
 
     // The root takes the focus while the days are drawn again; it needs no ring.
     &:focus {
@@ -25,7 +42,19 @@
 }
 
 .nc-rangepicker {
-    background: $nc-daterange-background;
+    background: var(--nc-daterange-background, #{$nc-daterange-background});
+}
+
+// Said by screen readers, never seen.
+.nc-rc-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip: rect(0, 0, 0, 0);
 }
 
 .nc-rc-body {
@@ -40,9 +69,9 @@
     flex-direction: column;
     box-sizing: border-box;
     width: $nc-daterange-presets-width;
-    margin-right: $nc-daterange-gap;
-    padding-right: $nc-daterange-gap - 4px;
-    border-right: 1px solid $nc-daterange-border-color;
+    margin-inline-end: $nc-daterange-gap;
+    padding-inline-end: $nc-daterange-gap - 4px;
+    border-inline-end: 1px solid var(--nc-daterange-border, #{$nc-daterange-border-color});
 }
 
 .nc-rc-preset {
@@ -51,23 +80,23 @@
     border: 0;
     border-radius: $nc-radius;
     background: none;
-    color: $nc-daterange-accent-color;
+    color: var(--nc-daterange-accent, #{$nc-daterange-accent-color});
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 
     &:hover {
-        background: $nc-daterange-hover-background;
+        background: var(--nc-daterange-hover, #{$nc-daterange-hover-background});
     }
 
     &:focus {
-        outline: 2px solid $nc-daterange-focus-color;
+        outline: 2px solid var(--nc-daterange-focus, #{$nc-daterange-focus-color});
         outline-offset: 0;
     }
 
     &:disabled {
         background: none;
-        color: $nc-daterange-disabled-color;
+        color: var(--nc-daterange-disabled, #{$nc-daterange-disabled-color});
         cursor: default;
     }
 }
@@ -79,10 +108,10 @@
 .nc-rc-month {
     flex: none;
     width: $nc-daterange-day-size * 7;
-    margin-right: $nc-daterange-gap;
+    margin-inline-end: $nc-daterange-gap;
 
     &:last-child {
-        margin-right: 0;
+        margin-inline-end: 0;
     }
 }
 
@@ -106,7 +135,6 @@
     height: $nc-daterange-day-size;
 }
 
-// The arrows are drawn with borders, so no icon font is needed.
 .nc-rc-nav {
     position: relative;
     margin: 0;
@@ -118,11 +146,11 @@
     cursor: pointer;
 
     &:hover {
-        background: $nc-daterange-hover-background;
+        background: var(--nc-daterange-hover, #{$nc-daterange-hover-background});
     }
 
     &:focus {
-        outline: 2px solid $nc-daterange-focus-color;
+        outline: 2px solid var(--nc-daterange-focus, #{$nc-daterange-focus-color});
         outline-offset: 0;
     }
 
@@ -140,13 +168,22 @@
 }
 
 .nc-rc-prev:after {
-    margin-left: -2px;
-    transform: rotate(135deg);
+    @include nc-rc-chevron-left;
 }
 
 .nc-rc-next:after {
-    margin-left: -6px;
-    transform: rotate(-45deg);
+    @include nc-rc-chevron-right;
+}
+
+// On a right to left page the previous button is on the right and points to the right.
+.x-rtl .nc-rc-prev:after,
+[dir='rtl'] .nc-rc-prev:after {
+    @include nc-rc-chevron-right;
+}
+
+.x-rtl .nc-rc-next:after,
+[dir='rtl'] .nc-rc-next:after {
+    @include nc-rc-chevron-left;
 }
 
 .nc-rc-grid {
@@ -157,7 +194,7 @@
     th {
         height: 28px;
         padding: 0;
-        color: $nc-daterange-muted-color;
+        color: var(--nc-daterange-muted, #{$nc-daterange-muted-color});
         font-size: 12px;
         font-weight: 600;
         text-align: center;
@@ -186,45 +223,47 @@
     cursor: pointer;
 
     &:hover {
-        box-shadow: inset 0 0 0 1px $nc-daterange-accent-color;
+        box-shadow: inset 0 0 0 1px var(--nc-daterange-accent, #{$nc-daterange-accent-color});
     }
 
     &:focus {
         z-index: 1;
-        outline: 2px solid $nc-daterange-focus-color;
+        outline: 2px solid var(--nc-daterange-focus, #{$nc-daterange-focus-color});
         outline-offset: -2px;
     }
 }
 
 .nc-rc-today {
-    color: $nc-daterange-accent-color;
+    color: var(--nc-daterange-accent, #{$nc-daterange-accent-color});
     font-weight: 700;
 }
 
 // The days between the first and the last, and the preview of the range being picked.
 .nc-rc-inrange,
 .nc-rc-preview {
-    background: $nc-daterange-range-background;
+    background: var(--nc-daterange-range, #{$nc-daterange-range-background});
 }
 
-// The first and the last day: white on the accent color. The shape makes the band of the range
-// start and end in a rounded cap.
+// The first and the last day: light text on the accent color. The shape makes the band of the
+// range start and end in a rounded cap.
 .nc-rc-start,
 .nc-rc-end,
 .nc-rc-preview-start,
 .nc-rc-preview-end {
-    background: $nc-daterange-accent-color;
-    color: #fff;
+    background: var(--nc-daterange-accent, #{$nc-daterange-accent-color});
+    color: var(--nc-daterange-accent-text, #{$nc-daterange-accent-text-color});
 }
 
 .nc-rc-start,
 .nc-rc-preview-start {
-    border-radius: 50% 0 0 50%;
+    border-start-start-radius: 50%;
+    border-end-start-radius: 50%;
 }
 
 .nc-rc-end,
 .nc-rc-preview-end {
-    border-radius: 0 50% 50% 0;
+    border-start-end-radius: 50%;
+    border-end-end-radius: 50%;
 }
 
 .nc-rc-start.nc-rc-end,
@@ -233,12 +272,32 @@
 }
 
 .nc-rc-disabled {
-    color: $nc-daterange-disabled-color;
+    color: var(--nc-daterange-disabled, #{$nc-daterange-disabled-color});
     font-weight: normal;
     cursor: not-allowed;
 
     &:hover {
         box-shadow: none;
+    }
+}
+
+// Fingers need bigger targets.
+@media (pointer: coarse) {
+    .nc-rc-day,
+    .nc-rc-preset,
+    .nc-rc-nav,
+    .nc-rc-navspace {
+        min-height: $nc-daterange-touch-size;
+    }
+
+    .nc-rc-nav,
+    .nc-rc-navspace {
+        width: $nc-daterange-touch-size;
+    }
+
+    .nc-rc-grid td,
+    .nc-rc-head {
+        height: $nc-daterange-touch-size;
     }
 }
 

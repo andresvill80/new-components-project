@@ -203,24 +203,46 @@ Ext.define('NC.daterange.DateRangeUtil', {
      */
     parseRange: function (text, format, separator) {
         var me = this,
-            // native: Ext JS has no split by an arbitrary separator
-            parts = String(text || '').split(separator),
             trimmed = Ext.String.trim(separator),
-            start, end;
+            range = null;
 
-        if (parts.length !== 2 && trimmed && trimmed !== separator) {
-            // Typed without the spaces around the separator.
-            // native: same as above
-            parts = String(text || '').split(trimmed);
-        }
+        text = String(text || '');
 
-        if (parts.length === 2) {
-            start = me.parseDate(parts[0], format);
-            end = me.parseDate(parts[1], format);
-        }
+        // The separator of the field, then without the spaces around it, then the usual ones: a
+        // hyphen between spaces, an en or em dash, or "to", so a range can be typed with the
+        // keyboard whatever the separator is.
+        // native: Ext JS has no split by an arbitrary separator or a pattern
+        Ext.Array.each([separator, trimmed, me.altSeparator], function (sep) {
+            var parts, start, end;
 
-        return { range: start && end ? { start: start, end: end } : null };
+            if (!sep) {
+                return;
+            }
+
+            parts = text.split(sep);
+
+            if (parts.length === 2) {
+                start = me.parseDate(parts[0], format);
+                end = me.parseDate(parts[1], format);
+
+                if (start && end) {
+                    range = { start: start, end: end };
+
+                    return false;
+                }
+            }
+        });
+
+        return { range: range };
     },
+
+    /**
+     * @property {RegExp} altSeparator
+     * What {@link #parseRange} also accepts between the two dates: a hyphen with spaces around
+     * it, an en or em dash, or the word "to".
+     * @private
+     */
+    altSeparator: /\s+[-–—]\s+|\s*[–—]\s*|\s+to\s+/i,
 
     /**
      * Checks a range against the rules. Returns the codes of what is wrong: `'order'` (the

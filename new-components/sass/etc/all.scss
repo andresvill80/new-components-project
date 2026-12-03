@@ -150,6 +150,9 @@ $nc-daterange-day-size: 36px !default;
 $nc-daterange-presets-width: 140px !default;
 $nc-daterange-gap: 16px !default;
 
+// Height of a day, a preset and the month buttons on touch screens.
+$nc-daterange-touch-size: 44px !default;
+
 // Background and text of the calendar, and the secondary text (weekdays) and a day that
 // cannot be picked.
 $nc-daterange-background: #fff !default;
@@ -160,6 +163,7 @@ $nc-daterange-disabled-color: #9aa0a6 !default;
 // The first and last day of the range (white text on it), the days between, and a day under
 // the pointer.
 $nc-daterange-accent-color: #1565c0 !default;
+$nc-daterange-accent-text-color: #fff !default;
 $nc-daterange-range-background: #e3f2fd !default;
 $nc-daterange-hover-background: #f1f3f4 !default;
 

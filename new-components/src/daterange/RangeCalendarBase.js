@@ -64,6 +64,12 @@ Ext.define('NC.daterange.RangeCalendarBase', {
     nextMonthText: 'Next month',
 
     /**
+     * @property {String} calendarText
+     * Accessible name of the calendar (also when it is the picker of a field).
+     */
+    calendarText: 'Choose a date range',
+
+    /**
      * @property {String} presetsText
      * Accessible label of the group of presets.
      */
@@ -273,7 +279,7 @@ Ext.define('NC.daterange.RangeCalendarBase', {
      */
     refreshCalendar: function (focusSelector) {
         var me = this,
-            root, hadFocus, target, key;
+            root, hadFocus, target, key, data;
 
         if (!me.calendarReady || !me.calendarDomReady || me.isDestroying || me.destroying ||
                 me.destroyed) {
@@ -298,7 +304,14 @@ Ext.define('NC.daterange.RangeCalendarBase', {
                 me.focusElement(root);
             }
 
-            root.setHtml(me.getCalendarTpl().apply(me.getCalendarData()));
+            data = me.getCalendarData();
+            me.getContentElement(root).setHtml(me.getCalendarTpl().apply(data));
+
+            // The months are announced when the user changed them (not when the calendar opens).
+            if (hadFocus && me.renderedKey) {
+                me.announceMonths(root, data);
+            }
+
             me.renderedKey = key;
         }
 
@@ -319,6 +332,12 @@ Ext.define('NC.daterange.RangeCalendarBase', {
         var me = this,
             root = me.getCalendarRoot();
 
+        // The calendar has a role and a name wherever it is, also in the picker of the field.
+        root.set({
+            role: 'group',
+            'aria-label': me.calendarText
+        });
+
         me.mon(root, {
             click: 'onCalendarClick',
             delegate: '.nc-rc-day, .nc-rc-preset, .nc-rc-nav',
@@ -335,6 +354,16 @@ Ext.define('NC.daterange.RangeCalendarBase', {
             keydown: 'onCalendarKeyDown',
             scope: me
         });
+        // A turned phone may need another number of months.
+        me.mon(Ext.GlobalEvents, {
+            resize: 'onViewportResize',
+            buffer: 150,
+            scope: me
+        });
+    },
+
+    onViewportResize: function () {
+        this.refreshCalendar();
     },
 
     onCalendarClick: function (e, target) {
@@ -368,7 +397,7 @@ Ext.define('NC.daterange.RangeCalendarBase', {
             util = NC.daterange.DateRangeUtil,
             el = Ext.fly(target),
             key = e.getKey(),
-            date, next, weekday;
+            date, next, weekday, rtl;
 
         if (key === e.ESC) {
             e.stopEvent();
@@ -391,11 +420,15 @@ Ext.define('NC.daterange.RangeCalendarBase', {
 
         date = util.fromTime(+el.getAttribute('data-ts'));
 
+        // The days run from right to left on a right to left page, so the arrows follow what is
+        // seen.
+        rtl = me.getCalendarRoot().getStyle('direction') === 'rtl';
+
         if (key === e.LEFT) {
-            next = util.addDays(date, -1);
+            next = util.addDays(date, rtl ? 1 : -1);
         }
         else if (key === e.RIGHT) {
-            next = util.addDays(date, 1);
+            next = util.addDays(date, rtl ? -1 : 1);
         }
         else if (key === e.UP) {
             next = util.addDays(date, -7);
@@ -521,6 +554,36 @@ Ext.define('NC.daterange.RangeCalendarBase', {
     },
 
     privates: {
+        // Every class a day can have besides `nc-rc-day`.
+        dayStateClasses: [
+            'nc-rc-today', 'nc-rc-start', 'nc-rc-end', 'nc-rc-pending', 'nc-rc-inrange',
+            'nc-rc-disabled', 'nc-rc-preview', 'nc-rc-preview-start', 'nc-rc-preview-end'
+        ],
+
+        // The markup is written inside `.nc-rc-content`; the live region beside it is never
+        // rewritten, so a screen reader announces what is put in it.
+        getContentElement: function (root) {
+            var content = root.down('.nc-rc-content');
+
+            if (!content) {
+                root.setHtml('<div class="nc-rc-content"></div>' +
+                    '<div class="nc-rc-live" role="status" aria-live="polite" ' +
+                    'aria-atomic="true"></div>');
+                content = root.down('.nc-rc-content');
+            }
+
+            return content;
+        },
+
+        announceMonths: function (root, data) {
+            var live = root.down('.nc-rc-live'),
+                titles = Ext.Array.pluck(data.months, 'title');
+
+            if (live) {
+                live.setHtml(Ext.String.htmlEncode(titles.join(', ')));
+            }
+        },
+
         getEffectiveStartDay: function () {
             var day = this.getStartDay();
 
@@ -650,8 +713,16 @@ Ext.define('NC.daterange.RangeCalendarBase', {
                     date = util.fromTime(+el.getAttribute('data-ts')),
                     cell = me.getCellData({ date: date, day: date.getDate(), inMonth: true }, context);
 
+                // Not `el.set({ cls })`: Ext keeps a list of the classes of an element it has
+                // added or removed, and writing `className` behind its back leaves that list
+                // old, so the next `toggleCls` brought back the classes of a previous range.
+                el.removeCls(me.dayStateClasses);
+
+                if (cell.cls) {
+                    el.addCls(cell.cls);
+                }
+
                 el.set({
-                    cls: 'nc-rc-day' + (cell.cls ? ' ' + cell.cls : ''),
                     tabindex: String(cell.tabindex),
                     'aria-label': cell.label,
                     'aria-disabled': cell.ariaDisabled ? 'true' : undefined
@@ -835,7 +906,7 @@ Ext.define('NC.daterange.RangeCalendarBase', {
                                     '<tpl else>',
                                         '<span class="nc-rc-navspace"></span>',
                                     '</tpl>',
-                                    '<span class="nc-rc-title" aria-live="polite">{title:htmlEncode}</span>',
+                                    '<span class="nc-rc-title">{title:htmlEncode}</span>',
                                     '<tpl if="last">',
                                         '<button type="button" class="nc-rc-nav nc-rc-next" data-dir="1" ',
                                             'aria-label="{parent.nextText:htmlEncode}"></button>',

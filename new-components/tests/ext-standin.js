@@ -144,6 +144,108 @@ var Ext = {
         }
     },
 
+    // Dates: the units and formats the date range code uses (d j m n Y y H M F l D and any text).
+    // Parsing is strict like Ext.Date.parse(text, format, true).
+    Date: (function () {
+        var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+                'September', 'October', 'November', 'December'],
+            pad = function (n) { return (n < 10 ? '0' : '') + n; },
+            D = {
+                DAY: 'd',
+                MONTH: 'mo',
+                dayNames: days,
+                monthNames: months,
+                firstDayOfWeek: 0,
+                defaultFormat: 'm/d/Y',
+                getShortDayName: function (day) { return days[day].substring(0, 3); },
+                clearTime: function (date, clone) {
+                    date = clone ? new Date(date.getTime()) : date;
+                    date.setHours(0, 0, 0, 0);
+
+                    return date;
+                },
+                add: function (date, unit, value) {
+                    var d = new Date(date.getTime()),
+                        day;
+
+                    if (unit === D.DAY) {
+                        d.setDate(d.getDate() + value);
+                    } else {
+                        // A day that does not exist in the new month becomes its last day.
+                        day = d.getDate();
+                        d.setDate(1);
+                        d.setMonth(d.getMonth() + value);
+                        d.setDate(Math.min(day, D.getDaysInMonth(d)));
+                    }
+
+                    return d;
+                },
+                diff: function (min, max, unit) {
+                    var adjusted = (+max - min) +
+                        (min.getTimezoneOffset() - max.getTimezoneOffset()) * 60000;
+
+                    if (unit !== D.DAY) {
+                        throw new Error('stand-in: only DAY');
+                    }
+
+                    return Math.floor(adjusted / 86400000);
+                },
+                getDaysInMonth: function (date) {
+                    return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+                },
+                getFirstDateOfMonth: function (date) {
+                    return new Date(date.getFullYear(), date.getMonth(), 1);
+                },
+                getLastDateOfMonth: function (date) {
+                    return new Date(date.getFullYear(), date.getMonth() + 1, 0);
+                },
+                formatContainsHourInfo: function (format) { return /[gGhHisu]/.test(format); },
+                format: function (date, format) {
+                    return format.replace(/[djmnYyHMFlD]/g, function (c) {
+                        switch (c) {
+                            case 'd': return pad(date.getDate());
+                            case 'j': return String(date.getDate());
+                            case 'm': return pad(date.getMonth() + 1);
+                            case 'n': return String(date.getMonth() + 1);
+                            case 'Y': return String(date.getFullYear());
+                            case 'y': return pad(date.getFullYear() % 100);
+                            case 'H': return pad(date.getHours());
+                            case 'M': return months[date.getMonth()].substring(0, 3);
+                            case 'F': return months[date.getMonth()];
+                            case 'l': return days[date.getDay()];
+                            default: return D.getShortDayName(date.getDay());
+                        }
+                    });
+                },
+                parse: function (text, format) {
+                    var names = [],
+                        re = new RegExp('^' + format.replace(/[djmnYH]/g, function (c) {
+                            names.push(c);
+
+                            return c === 'Y' ? '(\\d{4})' : (c === 'j' || c === 'n' ? '(\\d{1,2})' : '(\\d{2})');
+                        }).replace(/([/.\- ])/g, '\\$1') + '$'),
+                        match = re.exec(text),
+                        v = { Y: 1970, m: 1, d: 1, H: 0 },
+                        date;
+
+                    if (!match) {
+                        return null;
+                    }
+
+                    names.forEach(function (c, i) {
+                        v[c === 'j' ? 'd' : (c === 'n' ? 'm' : c)] = +match[i + 1];
+                    });
+                    date = new Date(v.Y, v.m - 1, v.d, v.H);
+
+                    // Strict: 31/02 is not a date.
+                    return date.getMonth() === v.m - 1 && date.getDate() === v.d ? date : null;
+                }
+            };
+
+        return D;
+    }()),
+
     util: {
         Format: {
             uppercase: function (s) { return String(s).toUpperCase(); },

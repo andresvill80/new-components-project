@@ -13,7 +13,7 @@ The value is `{ start: Date, end: Date }` (both at midnight) or `null`. `setValu
 | Config | Type | Default | Description |
 |---|---|---|---|
 | `format` | String | `Ext.Date.defaultFormat` | `Ext.Date` format of each date in the text. |
-| `separator` | String | `' – '` | Text between the two dates. A range typed without the spaces around the separator is understood too. |
+| `separator` | String | `' – '` | Text between the two dates, used when the range is shown. A range typed with another one is understood too (see "Typing"). |
 | `minDate`, `maxDate` | Date/String | `null` | First and last day that can be picked or typed. A String must match `format`. |
 | `maxSpan` | Number | `null` | Most days a range can have, both ends included. |
 | `allowSameDay` | Boolean | `true` | `false` requires a range of at least two days. |
@@ -52,11 +52,13 @@ Default presets: Today, Yesterday, Last 7 days, Last 30 days, This month, Last m
 
 ## Behavior
 
-- **Typing:** the text is read as `start<separator>end` with `Ext.Date.parse` (strict, so `31/02/2026` is not a date) and the `format` of the field. Text that cannot be read, or a start after the end, is flagged with an error, never silently corrected. When the focus leaves, a range that was understood is shown again in the exact format.
+- **Typing:** the text is read as `start<separator>end` with `Ext.Date.parse` (strict, so `31/02/2026` is not a date) and the `format` of the field. The separator can also be typed without its spaces, or as a hyphen with spaces around it, an en dash, an em dash or the word "to" (so `01/03/2026 - 15/03/2026` works although the default separator is an en dash). A bare hyphen is not accepted, as it may be part of the format (`2026-03-01`). Text that cannot be read, or a start after the end, is flagged with an error, never silently corrected. When the focus leaves, a range that was understood is shown again in the exact format.
 - **Picker:** the first click on a day starts the range, the second ends it (the two are swapped if the second is earlier). While the end is being picked, the days that would make an invalid range are disabled and the range under the pointer is previewed.
 - **Validation:** start not after end, within `minDate` / `maxDate`, at most `maxSpan` days, and not a single day when `allowSameDay` is `false`. A required field must have a range.
 - **Locale:** weekday and month names come from `Ext.Date.dayNames` and `Ext.Date.monthNames`, so a locale override applies. The week starts on `Ext.Date.firstDayOfWeek` unless `startDay` is set.
-- **Keyboard:** Down opens the picker and moves into the calendar. In the calendar the arrow keys move by day and week, PageUp / PageDown by month (with Shift by year), Home / End to the start and end of the week, Enter or Space picks a day, and Esc stops a range being picked (a second Esc closes the picker).
+- **Keyboard:** Down opens the picker and moves into the calendar. In the calendar the arrow keys move by day and week, PageUp / PageDown by month (with Shift by year), Home / End to the start and end of the week, Enter or Space picks a day, and Esc stops a range being picked (a second Esc closes the picker). On a right to left page the days run from right to left and the Left and Right keys follow what is seen (Left goes to the next day).
+- **Right to left:** the calendar uses logical CSS properties; the presets column, the month buttons (and their arrows), the rounded ends of the range and the text of the presets all flip.
+- **Resizing:** when the window is resized (a turned phone) the number of months is decided again.
 
 ## Submit
 
@@ -128,19 +130,22 @@ Override these properties on the class or in a subclass:
 | Class | Properties |
 |---|---|
 | `DateRangeField` | `invalidText` (`{0}` is an example range), `orderText`, `minText`, `maxText`, `spanText`, `sameDayText` |
-| `RangeCalendar` | `prevMonthText`, `nextMonthText`, `presetsText`, `dayLabelFormat`, `stateTexts`, `narrowWidth` |
+| `RangeCalendar` | `calendarText`, `prevMonthText`, `nextMonthText`, `presetsText`, `dayLabelFormat`, `stateTexts`, `narrowWidth` |
 | `DateRangeUtil` | `presetTexts` |
 
 ## Styling
 
-- Variables in `sass/etc/all.scss`: `$nc-daterange-day-size`, `-presets-width`, `-gap`, `-background`, `-color`, `-muted-color`, `-disabled-color`, `-accent-color`, `-range-background`, `-hover-background`, `-border-color`, `-focus-color`.
+- Variables in `sass/etc/all.scss`: `$nc-daterange-day-size`, `-presets-width`, `-gap`, `-background`, `-color`, `-muted-color`, `-disabled-color`, `-accent-color`, `-range-background`, `-hover-background`, `-border-color`, `-focus-color`, `-accent-text-color` (text on the first and last day), `-touch-size` (height of days, presets and month buttons on touch screens, 44px).
+- Dark pages, without rebuilding the SASS: set the CSS custom properties `--nc-daterange-background`, `-color`, `-muted`, `-disabled`, `-accent`, `-accent-text`, `-range`, `-hover`, `-border` and `-focus` on any container around the calendar, for example `.my-dark-panel { background: #202124; --nc-daterange-background: #202124; --nc-daterange-color: #e8eaed; --nc-daterange-accent: #8ab4f8; --nc-daterange-accent-text: #202124; --nc-daterange-range: #394457; }`. The SASS variables are the fallback. The picker of a field is floated to the page body, so set the properties on `.nc-rangepicker` (or on `body`) for a field.
 - Classes: `.nc-rangecalendar`, `.nc-rangepicker`, `.nc-rc-month`, `.nc-rc-day`, `.nc-rc-today`, `.nc-rc-start`, `.nc-rc-end`, `.nc-rc-inrange`, `.nc-rc-preview`, `.nc-rc-disabled`, `.nc-rc-preset`.
 
 ## Accessibility
 
 - Every month is a `role="grid"` with the month as its label, and every day is a native button with a label such as "Monday, March 2, 2026, range start" (also "in range" and "not available"). Days that cannot be picked have `aria-disabled` but can still be reached with the keyboard.
 - The active day is the only one in the Tab order; the other days are reached with the arrow keys. All focus rings are visible.
-- The header buttons are labelled "Previous month" and "Next month", and the month title is a polite live region.
+- The calendar is a `role="group"` named "Choose a date range" (`calendarText`), also inside the picker.
+- The header buttons are labelled "Previous month" and "Next month". When the user changes the months, a hidden live region (outside the markup that is redrawn) announces the new ones, for example "April 2026, May 2026".
+- Days, presets and month buttons are 44px high on touch screens.
 - Colors meet a 4.5:1 contrast ratio (grey disabled days are exempt). Color transitions are disabled for users who prefer reduced motion.
 
 ## Known limitations
