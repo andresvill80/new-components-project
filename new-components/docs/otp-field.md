@@ -13,6 +13,7 @@ Class: `NC.otp.OtpField` (`nc-otpfield`). Helper: `NC.otp.OtpUtil`.
 | `masked` | Boolean | `false` | Show dots instead of the characters (a PIN). |
 | `autoFocus` | Boolean | `false` | Focus the first box when the field is shown. |
 | `separatorAfter` | Number | `null` | Show a visual separator after this many boxes (`3` makes "123 - 456"). It is not part of the value. |
+| `accessibleLabel` | String | `null` | Name of the group of boxes for assistive technology, for a field that has no label (the label names the group otherwise). |
 
 Inherited field configs keep each toolkit's names:
 
@@ -42,13 +43,16 @@ The usual field methods work too: `getValue()`, `setValue()`, `reset()`, `isDirt
 | Event | Arguments | Description |
 |---|---|---|
 | `change` | `field, newValue, oldValue` | Standard field event, after the value changed. |
-| `complete` | `field, value` | The value just became complete (every box filled), whether the user typed it or code set it. |
+| `complete` | `field, value` | The value is complete (every box filled) and is not the complete value that was already announced, whether the user typed it or code set it. Correcting one digit of a finished code fires it again with the new code; a prefilled code does not fire it. |
 
 ## Behavior
 
 - Typing a valid character fills the box and moves to the next one; an invalid character is ignored. Typing in a filled box replaces its character.
 - **Backspace** on a filled box clears it; on an empty box it clears the previous box and moves there. **Delete** clears the current box. The arrow keys move between boxes, Home and End go to the first and last.
-- **Paste** (and an autofilled code) is sanitized and spread over the boxes from the box that received it: pasting `12 34-56` into the first box of a numeric field gives `123456`.
+- **Paste** (and an autofilled code) is sanitized and spread over the boxes. A whole code (at least as many characters as there are boxes) always fills from the first box, whichever box received it: pasting `12 34-56` into the fourth box of a six-box numeric field gives `123456`. A shorter text starts at the box that received it.
+- **Order:** the boxes always run left to right, also on a right to left page, as a code is read from its first digit; the Left and Right keys move along what is seen.
+- **Changing the field at run time:** `length`, `charType` and `separatorAfter` write the boxes again, and a box that had the focus gets it back. In Modern `setMasked()` only changes the type of the boxes. In Classic set `masked` when the field is created (see the limitations).
+- **autoFocus** on a field that is not visible yet (an inactive tab) focuses the first box the next time the field is shown.
 - **Validation:** a required field needs every box filled. A partly filled required field shows an "Enter all N characters" error (`incompleteMessage`).
 - **Forms:** submit, `getValues()`, `reset()`, dirty tracking and `bind` work like any other field. In Classic a hidden input also holds the value for a standard submit.
 
@@ -104,16 +108,21 @@ Override these properties (on the class, or in a subclass):
 ## Styling
 
 - Variables in `sass/etc/all.scss`: `$nc-otp-box-width`, `-box-height`, `-gap`, `-font-size`, `-border-color`, `-color`, `-background`, `-focus-color`, `-invalid-color`, `-locked-background`, `-separator-width`, `-separator-color`.
+- Dark pages, without rebuilding the SASS: set the CSS custom properties `--nc-otp-border`, `-color`, `-background`, `-focus`, `-invalid`, `-locked-background` and `-separator` on any container, for example `.my-dark-panel { background: #202124; --nc-otp-border: #80868b; --nc-otp-color: #e8eaed; --nc-otp-background: #303134; --nc-otp-focus: #8ab4f8; }`. The SASS variables are the fallback.
 - Classes: `.nc-otp-boxes`, `.nc-otp-box`, `.nc-otp-sep`, `.nc-otp-locked`.
 
 ## Accessibility
 
-- The boxes are native inputs inside a `role="group"` that is labelled by the field label. Each box has a label such as "Digit 1 of 6".
+- The boxes are native inputs inside a `role="group"` that is labelled by the field label, or by `accessibleLabel` when there is no label. Each box has a label such as "Digit 1 of 6".
+- A required field sets `aria-required` and an invalid one `aria-invalid` on every box (Ext sets them on elements that are not the boxes), so the state is not shown by the red border alone.
 - The first box has `autocomplete="one-time-code"` so a phone or browser can suggest the code; `inputmode="numeric"` is set for numeric fields, which opens the numeric keypad on phones.
 - Everything works from the keyboard (Tab, arrow keys, Home, End, Backspace). The focus ring has a visible 2px outline, and the invalid state changes the border color and shows the error message.
 
 ## Known limitations
 
 - `charType` is limited to digits, or digits and ASCII letters; accented letters are not accepted.
-- A paste is spread from the box that received it, not always from the first box.
+- A partial paste starts at the box that received it (a whole code starts at the first box).
+- A code with a hole (a middle box emptied) has a shorter value: the characters are packed to the left when the value is set again from code (`setValue`, `reset`, binding in Classic). An incomplete code is not valid for a required field anyway.
+- **Classic:** the `masked` config has the name of Ext's own private `Ext.Component.setMasked`, which `mask()` and `setLoading()` call. So in Classic `masked` works only as a config when the field is created; `setMasked()` at run time runs Ext's method (it flags the field as masked and does not change the boxes). Mask the field's container, not the field, with `mask()` or `setLoading()`. Renaming the config would break existing code, so it stays.
+- **Android keyboards** (Gboard) may not send the Backspace key on an empty box, so Backspace may not move back to the previous box there; it works with a hardware keyboard and on iOS. The arrow keys and a tap on a box still work.
 - With `masked`, browsers may offer to save the value as a password; the boxes use `autocomplete="off"` except the first (`one-time-code`).

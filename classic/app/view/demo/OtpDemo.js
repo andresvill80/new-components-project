@@ -11,6 +11,7 @@ Ext.define('MyApp.view.demo.OtpDemo', {
         'Ext.form.Panel',
         'Ext.form.field.Text',
         'Ext.toolbar.Toolbar',
+        'Ext.util.CSS',
         'NC.otp.OtpField',
 
         'MyApp.view.demo.OtpDemoController',
@@ -27,11 +28,21 @@ Ext.define('MyApp.view.demo.OtpDemo', {
     initComponent: function () {
         var me = this;
 
+        // Colors of the boxes on a dark page are set with CSS custom properties (see the docs).
+        Ext.util.CSS.createStyleSheet(
+            '.otp-demo-dark { background: #202124; --nc-otp-border: #80868b; ' +
+            '--nc-otp-color: #e8eaed; --nc-otp-background: #303134; --nc-otp-focus: #8ab4f8; ' +
+            '--nc-otp-locked-background: #3c4043; --nc-otp-separator: #9aa0a6; }',
+            'demo-otp-dark');
+
         me.items = [
             me.section('Kinds of field (change and complete go to the event log)', me.kinds()),
             me.section('Inside a form: submit, reset, binding', me.formDemo()),
             me.section('Prefilled, disabled and read only', me.states()),
-            me.section('Methods', me.methods())
+            me.section('Methods', me.methods()),
+            me.section('Right to left, no label (accessibleLabel names the group): the boxes keep ' +
+                'their order', me.themed('otp-demo-rtl')),
+            me.section('Dark background', me.themed('otp-demo-dark'))
         ];
 
         me.callParent();
@@ -72,7 +83,9 @@ Ext.define('MyApp.view.demo.OtpDemo', {
 
         return [
             me.hint('Type digits (they advance by themselves), use Backspace, the arrow keys, ' +
-                'Home and End, or paste <code>12 34-56</code> into the first box.'),
+                'Home and End, or paste <code>12 34-56</code> into any box (a whole code always ' +
+                'fills from the first). Type a full code, then select one box and type another ' +
+                'digit: <code>complete</code> fires again.'),
             me.otp({
                 fieldLabel: '6-digit numeric code',
                 length: 6
@@ -179,6 +192,10 @@ Ext.define('MyApp.view.demo.OtpDemo', {
                     {
                         text: 'focusBox(3)',
                         handler: 'onFocusBox'
+                    },
+                    {
+                        text: 'Toggle separator (the focus stays)',
+                        handler: 'onToggleSeparator'
                     }
                 ]
             },
@@ -187,5 +204,23 @@ Ext.define('MyApp.view.demo.OtpDemo', {
                 fieldLabel: 'Controlled from the buttons'
             })
         ];
+    },
+
+    // A field with no label on a themed container.
+    themed: function (userCls) {
+        var me = this;
+
+        return [{
+            xtype: 'container',
+            userCls: userCls,
+            padding: 12,
+            items: [
+                me.otp({
+                    accessibleLabel: 'Code on a themed page',
+                    length: 6,
+                    separatorAfter: 3
+                })
+            ]
+        }];
     }
 });

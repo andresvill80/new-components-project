@@ -6,48 +6,57 @@
 //
 // An invalid field shows red boxes: Classic marks the hidden input before the row with
 // .x-form-invalid-field, Modern puts .x-invalid on the field.
+//
+// The row always runs left to right, also on a right to left page: a code is read from its first
+// digit, and the Left and Right keys move along what is seen.
+//
+// Colors can be changed at run time (a dark page) with the custom properties --nc-otp-border,
+// -color, -background, -focus, -invalid, -locked-background and -separator on any container; the
+// SASS variables are the fallback.
 
 .nc-otp-boxes {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+    column-gap: $nc-otp-gap;
+    direction: ltr;
 }
 
 .nc-otp-box {
     box-sizing: border-box;
     width: $nc-otp-box-width;
     height: $nc-otp-box-height;
-    margin: 0 $nc-otp-gap 0 0;
+    margin: 0;
     padding: 0;
-    border: 1px solid $nc-otp-border-color;
+    border: 1px solid var(--nc-otp-border, #{$nc-otp-border-color});
     border-radius: $nc-radius;
-    background: $nc-otp-background;
-    color: $nc-otp-color;
+    background: var(--nc-otp-background, #{$nc-otp-background});
+    color: var(--nc-otp-color, #{$nc-otp-color});
     font-size: $nc-otp-font-size;
     font-weight: 600;
     line-height: 1;
     text-align: center;
 
     &:focus {
-        outline: 2px solid $nc-otp-focus-color;
+        outline: 2px solid var(--nc-otp-focus, #{$nc-otp-focus-color});
         outline-offset: 0;
-        border-color: $nc-otp-focus-color;
+        border-color: var(--nc-otp-focus, #{$nc-otp-focus-color});
     }
 
     &:disabled,
     &[readonly] {
-        background: $nc-otp-locked-background;
+        background: var(--nc-otp-locked-background, #{$nc-otp-locked-background});
     }
 }
 
-// The separator sits between two boxes, so it takes the place of one gap.
+// The separator sits between two boxes, with the gap of the row on both sides.
 .nc-otp-sep {
     display: inline-block;
     flex: none;
     width: $nc-otp-separator-width;
     height: 2px;
-    margin: 0 $nc-otp-gap 0 0;
-    background: $nc-otp-separator-color;
+    margin: 0;
+    background: var(--nc-otp-separator, #{$nc-otp-separator-color});
 }
 
 .nc-otp-locked .nc-otp-box:disabled {
@@ -56,7 +65,7 @@
 
 .x-form-invalid-field + .nc-otp-boxes .nc-otp-box,
 .x-invalid .nc-otp-box {
-    border-color: $nc-otp-invalid-color;
+    border-color: var(--nc-otp-invalid, #{$nc-otp-invalid-color});
 }
 
 @media (prefers-reduced-motion: no-preference) {

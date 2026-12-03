@@ -77,7 +77,22 @@ Ext.define('NC.otp.OtpUtil', {
     },
 
     /**
-     * Puts the sanitized `text` into a copy of `chars`, starting at box `start`.
+     * Tells whether `complete` must fire after a value change: the value is complete and is not
+     * the complete value that was already announced (so correcting a digit of a finished code
+     * fires it again).
+     * @param {String} announced The complete value last announced, `null` if none.
+     * @param {Boolean} complete Whether every box has a character now.
+     * @param {String} value The value now.
+     * @return {Boolean}
+     */
+    shouldFireComplete: function (announced, complete, value) {
+        return !!complete && value !== announced;
+    },
+
+    /**
+     * Puts the sanitized `text` into a copy of `chars`, starting at box `start`. A text that is
+     * a whole code (at least as long as the number of boxes) always starts at the first box,
+     * wherever it was pasted or autofilled.
      * @param {String[]} chars The current characters (not modified).
      * @param {Number} start Index of the first box to fill.
      * @param {String} text Typed or pasted text, not sanitized yet.
@@ -90,7 +105,7 @@ Ext.define('NC.otp.OtpUtil', {
             result = Ext.Array.clone(chars),
             length = result.length,
             count = 0,
-            index = start;
+            index = clean.length >= length ? 0 : start;
 
         while (count < clean.length && index < length) {
             result[index] = clean.charAt(count);

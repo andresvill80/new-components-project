@@ -19,9 +19,10 @@
  * - put {@link #getOtpMarkup} inside the boxes element when it renders;
  * - call {@link #initOtp} once that element exists and {@link #destroyOtp} from `doDestroy`;
  * - implement {@link #getOtpRoot} (the boxes element), {@link #isOtpDisabled},
- *   {@link #isOtpReadOnly} and {@link #commitOtp} (store the new characters as the field value);
- * - call {@link #setOtpChars} when the value is set from code, and {@link #otpValueChanged}
- *   after every value change.
+ *   {@link #isOtpReadOnly}, {@link #isOtpRequired}, {@link #isOtpInvalid},
+ *   {@link #getOtpShowEvent} and {@link #commitOtp} (store the new characters as the field value);
+ * - call {@link #setOtpChars} when the value is set from code, {@link #otpValueChanged} after
+ *   every value change and {@link #syncBoxes} when the required or error state changes.
  */
 Ext.define('NC.otp.OtpFieldMixin', {
     mixinId: 'otpfield',
@@ -90,7 +91,14 @@ Ext.define('NC.otp.OtpFieldMixin', {
          * Shows a visual separator after this many boxes (`3` makes "123 - 456" of six boxes).
          * `null` for none. The separator is not part of the value.
          */
-        separatorAfter: null
+        separatorAfter: null,
+
+        /**
+         * @cfg {String} accessibleLabel
+         * Name of the group of boxes for assistive technology, for a field that has no label
+         * (the label names the group otherwise). `null` for none.
+         */
+        accessibleLabel: null
     },
 
     applyLength: function (length) {
@@ -113,12 +121,23 @@ Ext.define('NC.otp.OtpFieldMixin', {
         this.refreshOtp(true);
     },
 
-    updateMasked: function () {
-        this.refreshOtp(false);
+    // Only the type of the boxes changes: they are not rebuilt, so the focus stays.
+    updateMasked: function (masked) {
+        var me = this;
+
+        if (me.otpReady && !me.destroying && !me.destroyed) {
+            Ext.Array.each(me.getBoxDoms(), function (box) {
+                Ext.fly(box).set({ type: masked ? 'password' : 'text' });
+            });
+        }
     },
 
     updateSeparatorAfter: function () {
         this.refreshOtp(false);
+    },
+
+    updateAccessibleLabel: function () {
+        this.syncOtpGroup();
     },
 
     /**
@@ -233,6 +252,9 @@ Ext.define('NC.otp.OtpFieldMixin', {
                 label: Ext.String.format(numeric ? me.digitLabel : me.charLabel, i + 1, length),
                 disabled: disabled ? ' disabled' : '',
                 readOnly: readOnly ? ' readonly' : '',
+                // Ext puts these on the field's `ariaEl`, which is not a box.
+                required: me.isOtpRequired() ? ' aria-required="true"' : '',
+                invalid: me.isOtpInvalid() ? ' aria-invalid="true"' : '',
                 // The separator comes between two boxes.
                 separator: separatorAfter && i + 1 === separatorAfter && i + 1 < length
             });
@@ -259,11 +281,31 @@ Ext.define('NC.otp.OtpFieldMixin', {
             scope: me
         });
 
-        me.otpWasComplete = me.isComplete();
+        me.otpCompleteValue = me.isComplete() ? me.getOtpString() : null;
+        me.syncOtpGroup();
 
         if (me.getAutoFocus()) {
             // After the layout, so the box can take the focus.
-            me.focusTimer = Ext.defer(me.focusBox, 10, me, [0]);
+            me.focusTimer = Ext.defer(me.autoFocusBox, 10, me);
+        }
+    },
+
+    /**
+     * Focuses the first box for `autoFocus`. A field that is not visible yet (an inactive tab)
+     * cannot take the focus: it tries again the next time it is shown.
+     * @protected
+     */
+    autoFocusBox: function () {
+        var me = this;
+
+        if (!me.otpReady || me.destroying || me.destroyed) {
+            return;
+        }
+
+        me.focusBox(0);
+
+        if (Ext.Element.getActiveElement(true) !== me.getBoxDom(0)) {
+            me.on(me.getOtpShowEvent(), 'autoFocusBox', me, { single: true });
         }
     },
 
@@ -279,7 +321,9 @@ Ext.define('NC.otp.OtpFieldMixin', {
     },
 
     /**
-     * Fires `complete` when the value just became complete. Call after every value change.
+     * Fires `complete` when the value is complete and is not the complete value that was already
+     * announced (so a corrected digit of a finished code fires it again). Call after every
+     * value change.
      * @param {String} value
      * @protected
      */
@@ -293,11 +337,11 @@ Ext.define('NC.otp.OtpFieldMixin', {
 
         complete = me.isComplete();
 
-        if (complete && !me.otpWasComplete) {
+        if (NC.otp.OtpUtil.shouldFireComplete(me.otpCompleteValue, complete, value)) {
             me.fireEvent('complete', me, value);
         }
 
-        me.otpWasComplete = complete;
+        me.otpCompleteValue = complete ? value : null;
     },
 
     /**
@@ -317,7 +361,7 @@ Ext.define('NC.otp.OtpFieldMixin', {
      */
     refreshOtp: function (rebuild) {
         var me = this,
-            root;
+            root, focusIndex;
 
         if (!me.otpReady || me.isDestroying || me.destroying || me.destroyed) {
             return;
@@ -331,7 +375,26 @@ Ext.define('NC.otp.OtpFieldMixin', {
             me.commitOtp();
         }
 
+        // The boxes are written again: a box that had the focus gets it back.
+        focusIndex = me.getFocusedBox();
         root.setHtml(me.getOtpMarkup());
+
+        if (focusIndex !== null) {
+            me.focusBox(focusIndex);
+        }
+    },
+
+    /**
+     * Gives the group of boxes its name when the field has no label.
+     * @protected
+     */
+    syncOtpGroup: function () {
+        var me = this;
+
+        if (me.otpReady && !me.destroying && !me.destroyed) {
+            // `undefined` removes the attribute.
+            me.getOtpRoot().set({ 'aria-label': me.getAccessibleLabel() || undefined });
+        }
     },
 
     /**
@@ -353,7 +416,9 @@ Ext.define('NC.otp.OtpFieldMixin', {
             box.value = chars[index] || '';
             Ext.fly(box).set({
                 disabled: me.isOtpDisabled() ? 'disabled' : undefined,
-                readonly: me.isOtpReadOnly() ? 'readonly' : undefined
+                readonly: me.isOtpReadOnly() ? 'readonly' : undefined,
+                'aria-required': me.isOtpRequired() ? 'true' : undefined,
+                'aria-invalid': me.isOtpInvalid() ? 'true' : undefined
             });
         });
 
@@ -374,6 +439,15 @@ Ext.define('NC.otp.OtpFieldMixin', {
             return +Ext.fly(target).getAttribute('data-index');
         },
 
+        // Index of the box that has the focus, or `null`.
+        getFocusedBox: function () {
+            var me = this,
+                active = Ext.Element.getActiveElement(true);
+
+            return active && me.getOtpRoot().contains(active) && Ext.fly(active).hasCls('nc-otp-box') ?
+                me.getBoxIndex(active) : null;
+        },
+
         getOtpTpl: function () {
             var proto = NC.otp.OtpFieldMixin.prototype;
 
@@ -382,7 +456,7 @@ Ext.define('NC.otp.OtpFieldMixin', {
                     '<input type="{type}" class="nc-otp-box" data-index="{index}" ',
                         'value="{value:htmlEncode}" inputmode="{mode}" autocomplete="{autocomplete}" ',
                         'autocapitalize="off" autocorrect="off" spellcheck="false" size="1" ',
-                        'aria-label="{label:htmlEncode}"{disabled}{readOnly}>',
+                        'aria-label="{label:htmlEncode}"{disabled}{readOnly}{required}{invalid}>',
                     '<tpl if="separator"><span class="nc-otp-sep" aria-hidden="true"></span></tpl>',
                 '</tpl>'
             ));
@@ -524,6 +598,31 @@ Ext.define('NC.otp.OtpFieldMixin', {
      * @protected
      */
     isOtpReadOnly: Ext.emptyFn,
+
+    /**
+     * Tells whether the field is required (every box must be filled).
+     * @return {Boolean}
+     * @abstract
+     * @protected
+     */
+    isOtpRequired: Ext.emptyFn,
+
+    /**
+     * Tells whether the field shows an error.
+     * @return {Boolean}
+     * @abstract
+     * @protected
+     */
+    isOtpInvalid: Ext.emptyFn,
+
+    /**
+     * Gets the name of the event that fires when the field is shown (Classic `show`, Modern
+     * `painted`).
+     * @return {String}
+     * @abstract
+     * @protected
+     */
+    getOtpShowEvent: Ext.emptyFn,
 
     /**
      * Stores `otpChars` as the value of the field. Called after the user changed a box.

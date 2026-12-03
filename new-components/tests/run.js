@@ -16,6 +16,11 @@ var fs = require('fs'),
 global.Ext = standin.Ext;
 context = vm.createContext({ Ext: standin.Ext, console: console, Math: Math, JSON: JSON, String: String });
 
+// The classes defined so far, as the `NC` namespace, for source files that call other classes.
+Object.defineProperty(context, 'NC', {
+    get: function () { return standin.classes.NC; }
+});
+
 function load(file) {
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
 }

@@ -77,6 +77,29 @@ Ext.define('NC.otp.OtpField', {
         return !!this.getReadOnly();
     },
 
+    isOtpRequired: function () {
+        return !!this.getRequired();
+    },
+
+    isOtpInvalid: function () {
+        return !!this.getError();
+    },
+
+    getOtpShowEvent: function () {
+        return 'painted';
+    },
+
+    // The required and error states go to the boxes (Ext puts them on the group).
+    updateRequired: function (required, oldRequired) {
+        this.callParent([required, oldRequired]);
+        this.syncBoxes();
+    },
+
+    updateError: function (error, oldError) {
+        this.callParent([error, oldError]);
+        this.syncBoxes();
+    },
+
     // The user changed a box.
     commitOtp: function () {
         this.setValue(this.getOtpString());
@@ -89,6 +112,12 @@ Ext.define('NC.otp.OtpField', {
         value = NC.otp.OtpUtil.toChars(value, me.getLength(), me.getCharType()).join('');
 
         return me.callParent([value]);
+    },
+
+    // The boxes are the raw value. Ext.field.Field.updateValue compares the new value with it and
+    // takes the raw one when they differ, which emptied the value (this field has no input).
+    getRawValue: function () {
+        return this.getOtpString();
     },
 
     updateValue: function (value, oldValue) {

@@ -64,7 +64,8 @@ module.exports = function (t) {
 
     t.test('OtpUtil.distribute fills from the start box and clamps the focus', function () {
         t.equal(otp.distribute(['', '', '', ''], 1, '9 8', 'numeric'), { chars: ['', '9', '8', ''], next: 3, count: 2 });
-        t.equal(otp.distribute(['', '', ''], 1, '12345', 'numeric'), { chars: ['', '1', '2'], next: 2, count: 2 });
+        // A text that is too long for the boxes after the start box is a whole code (R04): see 06-otp.js.
+        t.equal(otp.distribute(['', '', '', '', ''], 1, '12', 'numeric'), { chars: ['', '1', '2', '', ''], next: 3, count: 2 });
     });
 
     t.test('OtpUtil.extractTyped keeps the new character', function () {

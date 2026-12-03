@@ -98,6 +98,29 @@ Ext.define('NC.otp.OtpField', {
         return !!this.readOnly;
     },
 
+    isOtpRequired: function () {
+        return !this.allowBlank;
+    },
+
+    isOtpInvalid: function () {
+        return this.hasActiveError();
+    },
+
+    getOtpShowEvent: function () {
+        return 'show';
+    },
+
+    // The error state goes to the boxes (Ext puts it on the hidden input).
+    markInvalid: function (errors) {
+        this.callParent([errors]);
+        this.syncBoxes();
+    },
+
+    clearInvalid: function () {
+        this.callParent();
+        this.syncBoxes();
+    },
+
     // The user changed a box: store the characters in the hidden input and check for a change.
     commitOtp: function () {
         var me = this;

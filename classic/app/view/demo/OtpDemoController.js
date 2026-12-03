@@ -44,5 +44,12 @@ Ext.define('MyApp.view.demo.OtpDemoController', {
 
     onFocusBox: function () {
         this.lookup('methods').focusBox(3);
+    },
+
+    // The boxes are written again and the focused one gets its focus back.
+    onToggleSeparator: function () {
+        var field = this.lookup('methods');
+
+        field.setSeparatorAfter(field.getSeparatorAfter() ? null : 3);
     }
 });
