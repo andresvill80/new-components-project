@@ -113,6 +113,9 @@ $nc-stepper-vertical-width: 240px !default;
 // Focus ring of a step button.
 $nc-stepper-focus-color: #1565c0 !default;
 
+// Minimum height of a step button on touch screens (`pointer: coarse`).
+$nc-stepper-touch-size: 44px !default;
+
 // ---------------------------------------------------------------------------
 // OTP field
 // ---------------------------------------------------------------------------

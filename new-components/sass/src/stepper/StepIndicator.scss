@@ -1,18 +1,34 @@
 // Styles of NC.stepper.StepIndicator. Shared by both toolkits: they render the same markup.
 //
 //   .nc-stepindicator                       root (.nc-stepindicator-vertical / -compact)
-//     ol.nc-step-list
-//       li.nc-step                          + nc-step-active / -complete / -error / -optional
-//         button.nc-step-btn
-//           span.nc-step-marker             number, icon, check (CSS) or "!"
-//           span.nc-step-text
-//             .nc-step-title, -desc, -note  note: "Optional" or the error message
-//         span.nc-step-connector            line to the next step
+//     span.nc-step-live                     hidden live region: says the step that became active
+//     div.nc-step-body
+//       ol.nc-step-list
+//         li.nc-step                        + nc-step-active / -complete / -error / -optional
+//           button.nc-step-btn
+//             span.nc-step-marker           number, icon, check (CSS) or "!"
+//             span.nc-step-text
+//               .nc-step-title, -desc, -note  note: "Optional" or the error message
+//           span.nc-step-connector          line to the next step
+//
+// Colors can be changed at run time (a dark page) with the custom properties
+// --nc-stepper-upcoming, -active, -complete, -error, -connector, -muted and -focus on any container;
+// the SASS variables are the fallback. Gaps use logical properties, so right to left works.
 
 .nc-stepindicator {
     display: block;
     box-sizing: border-box;
     padding: 16px;
+}
+
+// Visually hidden, but still read by screen readers.
+.nc-step-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
 }
 
 .nc-step-list {
@@ -49,7 +65,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 
     &:disabled {
@@ -58,8 +74,15 @@
     }
 
     &:focus {
-        outline: 2px solid $nc-stepper-focus-color;
+        outline: 2px solid var(--nc-stepper-focus, #{$nc-stepper-focus-color});
         outline-offset: 2px;
+    }
+}
+
+// Fingers need a bigger target.
+@media (pointer: coarse) {
+    .nc-step-btn {
+        min-height: $nc-stepper-touch-size;
     }
 }
 
@@ -72,7 +95,7 @@
     width: $nc-stepper-marker-size;
     height: $nc-stepper-marker-size;
     border-radius: 50%;
-    background-color: $nc-stepper-upcoming-color;
+    background-color: var(--nc-stepper-upcoming, #{$nc-stepper-upcoming-color});
     color: #fff;
     font-size: 13px;
     font-weight: 600;
@@ -83,7 +106,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    margin-left: 8px;
+    margin-inline-start: 8px;
 }
 
 .nc-step-title {
@@ -92,7 +115,7 @@
 
 .nc-step-desc,
 .nc-step-note {
-    color: $nc-stepper-muted-color;
+    color: var(--nc-stepper-muted, #{$nc-stepper-muted-color});
     font-size: 12px;
 }
 
@@ -101,18 +124,18 @@
     min-width: 16px;
     height: $nc-stepper-connector-height;
     margin: 0 8px;
-    background-color: $nc-stepper-connector-color;
+    background-color: var(--nc-stepper-connector, #{$nc-stepper-connector-color});
 }
 
 // States.
 .nc-step-active .nc-step-marker {
-    background-color: $nc-stepper-active-color;
+    background-color: var(--nc-stepper-active, #{$nc-stepper-active-color});
 }
 
 // A complete step shows a check mark drawn with borders, so no icon font is needed.
 .nc-step-complete {
     .nc-step-marker {
-        background-color: $nc-stepper-complete-color;
+        background-color: var(--nc-stepper-complete, #{$nc-stepper-complete-color});
 
         &:after {
             content: '';
@@ -126,17 +149,22 @@
     }
 
     .nc-step-connector {
-        background-color: $nc-stepper-complete-color;
+        background-color: var(--nc-stepper-complete, #{$nc-stepper-complete-color});
+    }
+
+    // The current step stays blue when it is complete, with the check mark.
+    &.nc-step-active .nc-step-marker {
+        background-color: var(--nc-stepper-active, #{$nc-stepper-active-color});
     }
 }
 
 .nc-step-error {
     .nc-step-marker {
-        background-color: $nc-stepper-error-color;
+        background-color: var(--nc-stepper-error, #{$nc-stepper-error-color});
     }
 
     .nc-step-note {
-        color: $nc-stepper-error-color;
+        color: var(--nc-stepper-error, #{$nc-stepper-error-color});
     }
 }
 
@@ -160,7 +188,8 @@
         width: $nc-stepper-connector-height;
         min-width: 0;
         height: 20px;
-        margin: 2px 0 2px ($nc-stepper-marker-size / 2 + 3px);
+        margin: 2px 0;
+        margin-inline-start: ($nc-stepper-marker-size / 2 + 3px);
     }
 }
 

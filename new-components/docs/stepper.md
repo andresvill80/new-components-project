@@ -26,6 +26,17 @@ The child items of the stepper are the steps. Give each one a `step` property:
 | `showNavigation` | Boolean | `true` | Show the Back and Next / Finish buttons. |
 | `backText`, `nextText`, `finishText` | String | `'Back'`, `'Next'`, `'Finish'` | Button texts. |
 | `validateOnNext` | Boolean | `true` | Validate the forms of the active step when Next is pressed. |
+| `accessibleLabel` | String | `'Progress'` | Name of the step indicator for assistive technology. `null` leaves it without a name. |
+
+### Texts to translate
+
+These are plain properties of the stepper (set them in the class or in a config). The indicator has `stepLabel` and the `stateLabels` config.
+
+| Property | Default | Description |
+|---|---|---|
+| `invalidMessage` | `'Please correct the highlighted fields'` | Error shown on a step whose form is invalid when Next is pressed. |
+| `stepTitle` | `'Step {0}'` | Title of a step that has none; `{0}` is the number. |
+| `stepLabel` (indicator) | `'Step {0} of {1}: {2}, {3}'` | Accessible label of a step button: number, count, title, state. |
 
 Give the stepper a `height` (or put it in a layout that sizes it): a card layout needs one.
 
@@ -35,7 +46,7 @@ Give the stepper a `height` (or put it in a layout that sizes it): a card layout
 |---|---|
 | `nextStep()` | Validates the active step, marks it complete and goes to the next one. On the last step it fires `finish`. Returns `true` if it moved on. |
 | `previousStep()` | Goes back one step. |
-| `goTo(index)` | Goes to a step if the rules and `beforestepchange` allow it. Returns `true` if that step is now active. |
+| `goTo(index)` | Goes to a step if the rules and `beforestepchange` allow it. Returns `true` if that step is now active. An index that is not a whole number from 0 to the last step does nothing and returns `false`. |
 | `reset()` | Clears the completion and errors of every step and returns to the first step. |
 | `setStepComplete(index, complete)` | Marks a step complete or not. Completing a step clears its error. |
 | `setStepError(index, message)` | Shows an error on a step (`null` clears it). A step with an error is not complete. |
@@ -63,7 +74,7 @@ The methods are called `nextStep()` and `previousStep()` (not `next()` and `back
 
 ## Indicator
 
-`NC.stepper.StepIndicator` shows each step as upcoming, active, complete (a check mark), error (a "!" and the error message) or optional. It can also be used alone.
+`NC.stepper.StepIndicator` shows each step as upcoming, active, complete (a check mark; the current step keeps the active color and shows the check when it is complete), error (a "!" and the error message) or optional. It can also be used alone.
 
 | Config | Default | Description |
 |---|---|---|
@@ -73,6 +84,7 @@ The methods are called `nextStep()` and `previousStep()` (not `next()` and `back
 | `orientation` | `'horizontal'` | `'horizontal'` or `'vertical'`. |
 | `compactWidth` | `480` | Below this width (px) a horizontal indicator shows only the numbers and the active step's title. |
 | `stateLabels` | English | Accessible texts, for other languages. |
+| `accessibleLabel` | `'Progress'` | Name of the group (`role="group"`, `aria-label`). |
 
 Event `stepselect(indicator, index)`.
 
@@ -115,17 +127,23 @@ onBeforeStepChange: function (stepper, newIndex, oldIndex) {
 ## Styling
 
 - Variables in `sass/etc/all.scss`: `$nc-stepper-upcoming-color`, `-active-color`, `-complete-color`, `-error-color`, `-connector-color`, `-muted-color`, `-marker-size`, `-vertical-width`, `-focus-color`.
+- Dark pages, without rebuilding the SASS: set the CSS custom properties `--nc-stepper-upcoming`, `-active`, `-complete`, `-error`, `-connector`, `-muted` and `-focus` on any container, for example `.my-dark-panel { background: #202124; color: #e8eaed; --nc-stepper-muted: #9aa0a6; --nc-stepper-connector: #5f6368; --nc-stepper-focus: #8ab4f8; }`. The SASS variables are the fallback. The markers keep white text, so keep their colors dark enough for it.
+- Right to left: the gaps use logical CSS properties, and the Left and Right keys move the other way when the indicator is `direction: rtl`.
+- On touch screens (`pointer: coarse`) a step button is at least `$nc-stepper-touch-size` (44px) high.
 - Classes: `.nc-stepindicator`, `.nc-step`, `.nc-step-active`, `.nc-step-complete`, `.nc-step-error`, `.nc-step-optional`, `.nc-step-marker`, `.nc-stepindicator-vertical`, `.nc-stepindicator-compact`.
 
 ## Accessibility
 
-- Every step is a native `<button>` with an `aria-label` such as "Step 2 of 4: Profile, current step" and `aria-current="step"` on the active one.
+- The indicator is a `role="group"` named by `accessibleLabel`. Every step is a native `<button>` with an `aria-label` such as "Step 2 of 4: Profile, current step" and `aria-current="step"` on the active one; its description and its error message (or "Optional") are read after the label (`aria-describedby`).
+- When the active step changes, a hidden live region says the new step ("Step 3 of 4: Review, current step").
+- A step button that has the focus keeps it when the indicator is updated, so a keyboard user does not lose the place.
 - When `allowStepSelect` is on, Tab goes to the active step, the arrow keys, Home and End move the focus between steps, and Enter or Space picks one. Otherwise the buttons are disabled.
 - The marker and the connectors are decorative (`aria-hidden`). Colors meet a 4.5:1 contrast ratio. The color transition is disabled for users who prefer reduced motion.
 
 ## Known limitations
 
 - `indicatorPosition` is applied when the stepper is created; to change it later, create the stepper again.
-- The steps are the child items. When items are added or removed the step states are kept by position.
+- The steps are the child items. When items are added or removed, each step keeps its own complete / error state, and the active step stays on the same item.
+- Only form panels (Classic `form`, Modern `formpanel`) are validated on Next; fields placed directly in a plain panel are not.
 - A step's content is rendered up front (Classic card layout default), so all forms exist from the start.
 - The compact mode uses the width of the indicator, not the viewport.

@@ -13,6 +13,7 @@ Ext.define('MyApp.view.demo.StepperDemo', {
         'Ext.form.field.Number',
         'Ext.form.field.Text',
         'Ext.toolbar.Toolbar',
+        'Ext.util.CSS',
         'NC.stepper.Stepper',
 
         'MyApp.view.demo.StepperDemoController',
@@ -29,12 +30,23 @@ Ext.define('MyApp.view.demo.StepperDemo', {
     initComponent: function () {
         var me = this;
 
+        // Colors of the indicator on a dark page are set with CSS custom properties (see the docs).
+        Ext.util.CSS.createStyleSheet(
+            '.stepper-demo-dark { background: #202124; color: #e8eaed; ' +
+            '--nc-stepper-muted: #9aa0a6; --nc-stepper-connector: #5f6368; ' +
+            '--nc-stepper-focus: #8ab4f8; }',
+            'demo-stepper-dark');
+
         me.items = [
             me.section('Signup wizard (linear, indicator on top, forms are validated on Next)',
                 me.wizard()),
             me.section('Non-linear: any step can be picked', me.nonLinear()),
             me.section('Indicator on the left, with icons', me.leftIndicator()),
-            me.section('beforestepchange can cancel a change', me.cancelDemo())
+            me.section('beforestepchange can cancel a change', me.cancelDemo()),
+            me.section('Add and remove steps (the state stays with the step)', me.dynamicDemo()),
+            me.section('Right to left (the Left and Right keys move the other way)',
+                me.indicatorDemo('stepper-demo-rtl')),
+            me.section('Dark background', me.indicatorDemo('stepper-demo-dark'))
         ];
 
         me.callParent();
@@ -247,6 +259,58 @@ Ext.define('MyApp.view.demo.StepperDemo', {
                 me.textStep('Two', 'Reachable when allowed'),
                 me.textStep('Three', 'The last one')
             ]
+        }];
+    },
+
+    // Mark a step complete, then add or remove a step before it: the mark stays with its step
+    // and the active step stays on the same item.
+    dynamicDemo: function () {
+        var me = this;
+
+        return [{
+            xtype: 'toolbar',
+            items: [{
+                text: 'Mark the active step complete',
+                handler: 'onCompleteActive'
+            }, {
+                text: 'Add a step at the start',
+                handler: 'onAddStep'
+            }, {
+                text: 'Remove the first step',
+                handler: 'onRemoveFirstStep'
+            }, {
+                text: 'goTo(-1), goTo(99), goTo("x")',
+                handler: 'onGoToBad'
+            }]
+        }, {
+            xtype: 'nc-stepper',
+            reference: 'dynamic',
+            height: 240,
+            linear: false,
+            listeners: me.logListeners(),
+            items: [
+                me.textStep('One', 'First'),
+                me.textStep('Two', 'Second'),
+                me.textStep('Three', 'Third')
+            ]
+        }];
+    },
+
+    // A standalone indicator that shows every state; a click on a step makes it the active one.
+    indicatorDemo: function (userCls) {
+        return [{
+            xtype: 'nc-stepindicator',
+            userCls: userCls,
+            activeStep: 1,
+            steps: [
+                { title: 'Account', description: 'Your login', complete: true },
+                { title: 'Profile', description: 'About you' },
+                { title: 'Preferences', description: 'Skip it if you like', optional: true },
+                { title: 'Review', error: 'Something is missing' }
+            ],
+            listeners: {
+                stepselect: 'onIndicatorSelect'
+            }
         }];
     }
 });

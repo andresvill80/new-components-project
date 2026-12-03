@@ -117,7 +117,14 @@ Ext.define('NC.stepper.StepperMixin', {
          * `true` to validate the forms of the active step when Next is pressed. Optional steps
          * are not validated.
          */
-        validateOnNext: true
+        validateOnNext: true,
+
+        /**
+         * @cfg {String} accessibleLabel
+         * Name of the step indicator for assistive technology. `null` leaves it without a name.
+         * Override for other languages.
+         */
+        accessibleLabel: 'Progress'
     },
 
     applyActiveStep: function (value, oldValue) {
@@ -125,7 +132,9 @@ Ext.define('NC.stepper.StepperMixin', {
 
         value = Ext.isNumeric(value) ? Math.max(0, Math.floor(+value)) : 0;
 
-        if (!me.stepperReady || value === oldValue) {
+        // `syncingStep`: the active item moved to another index because steps were added or
+        // removed, which is not a change the rules or the listeners decide.
+        if (!me.stepperReady || me.syncingStep || value === oldValue) {
             return value;
         }
 
@@ -176,6 +185,10 @@ Ext.define('NC.stepper.StepperMixin', {
         this.refreshStepper();
     },
 
+    updateAccessibleLabel: function () {
+        this.refreshStepper();
+    },
+
     /**
      * Gets the number of steps.
      * @return {Number}
@@ -199,7 +212,7 @@ Ext.define('NC.stepper.StepperMixin', {
      * @return {Boolean}
      */
     isStepComplete: function (index) {
-        var state = this.stepStates && this.stepStates[index];
+        var state = this.getStepState(index);
 
         return !!(state && state.complete);
     },
@@ -210,7 +223,7 @@ Ext.define('NC.stepper.StepperMixin', {
      * @return {String} `null` when the step has no error.
      */
     getStepError: function (index) {
-        var state = this.stepStates && this.stepStates[index];
+        var state = this.getStepState(index);
 
         return state && state.error || null;
     },
@@ -255,13 +268,22 @@ Ext.define('NC.stepper.StepperMixin', {
 
     /**
      * Goes to a step, if the rules and the `beforestepchange` listeners allow it.
-     * @param {Number} index
+     * @param {Number} index A whole number from 0 to the number of steps less one; anything
+     * else does nothing.
      * @return {Boolean} `true` if that step is now the active one.
      */
     goTo: function (index) {
-        this.setActiveStep(index);
+        var me = this;
 
-        return this.getActiveStep() === index;
+        if (!Ext.isNumeric(index) || +index !== Math.floor(+index) || index < 0 ||
+            index >= me.getStepCount()) {
+            return false;
+        }
+
+        index = +index;
+        me.setActiveStep(index);
+
+        return me.getActiveStep() === index;
     },
 
     /**
@@ -304,8 +326,7 @@ Ext.define('NC.stepper.StepperMixin', {
     reset: function () {
         var me = this;
 
-        me.stepStates = [];
-        me.syncStepStates();
+        me.stepStates = {};
         me.setActiveStep(0);
         me.refreshStepper();
     },
@@ -346,8 +367,7 @@ Ext.define('NC.stepper.StepperMixin', {
         var me = this,
             count = me.getStepCount();
 
-        me.stepStates = [];
-        me.syncStepStates();
+        me.stepStates = {};
 
         // Not ready yet, so the rules do not apply to the first step.
         me.setActiveStep(Math.min(me.getActiveStep(), Math.max(0, count - 1)));
@@ -371,7 +391,7 @@ Ext.define('NC.stepper.StepperMixin', {
         var me = this;
 
         me.stepperReady = false;
-        me.stepIndicator = me.stepNav = null;
+        me.stepIndicator = me.stepNav = me.activeStepItem = null;
     },
 
     onStepIndicatorSelect: function (indicator, index) {
@@ -388,17 +408,25 @@ Ext.define('NC.stepper.StepperMixin', {
         this.nextStep();
     },
 
+    // Steps were added or removed. Their state stays with the step (not with the index), and the
+    // active step stays on the same item when that item moved to another index.
     onStepItemsChanged: function () {
         var me = this,
-            count = me.getStepCount();
+            count = me.getStepCount(),
+            moved = Ext.Array.indexOf(me.getStepItems(), me.activeStepItem);
 
         if (!me.stepperReady) {
             return;
         }
 
-        me.syncStepStates();
+        me.pruneStepStates();
 
-        if (me.getActiveStep() >= count && count) {
+        if (moved !== -1 && moved !== me.getActiveStep()) {
+            me.syncingStep = true;
+            me.setActiveStep(moved);
+            me.syncingStep = false;
+        }
+        else if (me.getActiveStep() >= count && count) {
             // Going back is always allowed.
             me.setActiveStep(count - 1);
         }
@@ -408,8 +436,31 @@ Ext.define('NC.stepper.StepperMixin', {
     },
 
     privates: {
+        // The state object of a step, made when first needed. It is kept by the id of the step's
+        // item.
         getStepState: function (index) {
-            return this.stepStates && this.stepStates[index];
+            var me = this,
+                item = me.getStepItem(index),
+                id = item && item.getId(),
+                states = me.stepStates;
+
+            if (!item || !states) {
+                return undefined;
+            }
+
+            return states[id] || (states[id] = { complete: false, error: null });
+        },
+
+        // Forgets the state of items that are no longer steps.
+        pruneStepStates: function () {
+            var me = this,
+                keep = {};
+
+            Ext.Array.each(me.getStepItems(), function (item) {
+                keep[item.getId()] = me.stepStates[item.getId()];
+            });
+
+            me.stepStates = keep;
         },
 
         isStepOptional: function (index) {
@@ -418,23 +469,13 @@ Ext.define('NC.stepper.StepperMixin', {
             return !!(item && item.step && item.step.optional);
         },
 
-        // One state object per step, kept in the order of the items.
-        syncStepStates: function () {
-            var me = this,
-                states = me.stepStates,
-                count = me.getStepCount();
-
-            while (states.length < count) {
-                states.push({ complete: false, error: null });
-            }
-            states.length = count;
-        },
-
         showStep: function (index) {
-            var item = this.getStepItem(index);
+            var me = this,
+                item = me.getStepItem(index);
 
             if (item) {
-                this.activateStepItem(item);
+                me.activeStepItem = item;
+                me.activateStepItem(item);
             }
         },
 
@@ -465,7 +506,7 @@ Ext.define('NC.stepper.StepperMixin', {
 
             Ext.Array.each(me.getStepItems(), function (item, index) {
                 var step = item.step || {},
-                    state = me.stepStates[index];
+                    state = me.getStepState(index);
 
                 steps.push({
                     title: step.title || Ext.String.format(me.stepTitle, index + 1),
@@ -497,9 +538,12 @@ Ext.define('NC.stepper.StepperMixin', {
             last = active >= me.getStepCount() - 1;
 
             if (indicator) {
-                indicator.setSteps(me.buildIndicatorSteps());
-                indicator.setActiveStep(active);
-                indicator.setSelectable(me.getAllowStepSelect());
+                indicator.updateIndicator({
+                    steps: me.buildIndicatorSteps(),
+                    activeStep: active,
+                    selectable: me.getAllowStepSelect(),
+                    accessibleLabel: me.getAccessibleLabel()
+                });
             }
 
             if (nav) {

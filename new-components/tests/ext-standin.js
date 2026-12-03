@@ -73,6 +73,7 @@ var Ext = {
 
         return object;
     },
+    emptyFn: function () {},
     now: Date.now,
     raise: function (message) {
         throw new Error(typeof message === 'string' ? message : message.msg);
@@ -88,6 +89,9 @@ var Ext = {
             return Array.isArray(value) ? value : [value];
         },
         filter: function (array, fn, scope) { return array.filter(fn, scope); },
+        clean: function (array) {
+            return array.filter(function (item) { return !Ext.isEmpty(item); });
+        },
         map: function (array, fn, scope) { return array.map(fn, scope); },
         clone: function (array) { return array.slice(); },
         contains: function (array, item) { return array.indexOf(item) !== -1; },

@@ -52,5 +52,48 @@ Ext.define('MyApp.view.demo.StepperDemoController', {
         for (i = 0; i < wizard.getStepCount(); i++) {
             wizard.setStepComplete(i, true);
         }
+    },
+
+    onCompleteActive: function () {
+        var stepper = this.lookup('dynamic');
+
+        stepper.setStepComplete(stepper.getActiveStep(), true);
+    },
+
+    // Adds at the start, so the steps that exist move to another index.
+    onAddStep: function () {
+        var me = this,
+            number = me.addedSteps = (me.addedSteps || 0) + 1;
+
+        me.lookup('dynamic').insert(0, {
+            xtype: 'panel',
+            bodyPadding: 16,
+            step: {
+                title: 'New ' + number,
+                description: 'Added at the start'
+            },
+            html: '<p>Added step ' + number + '.</p>'
+        });
+    },
+
+    onRemoveFirstStep: function () {
+        var stepper = this.lookup('dynamic');
+
+        if (stepper.getStepCount() > 1) {
+            stepper.remove(stepper.getStepItem(0), true);
+        }
+    },
+
+    // A bad index does nothing and returns false.
+    onGoToBad: function () {
+        var stepper = this.lookup('dynamic');
+
+        MyApp.view.demo.EventLog.log('goTo(-1), goTo(99), goTo("x")',
+            [stepper.goTo(-1), stepper.goTo(99), stepper.goTo('x')]);
+    },
+
+    onIndicatorSelect: function (indicator, index) {
+        MyApp.view.demo.EventLog.log('stepselect', [indicator, index]);
+        indicator.setActiveStep(index);
     }
 });

@@ -83,7 +83,14 @@ Ext.define('NC.stepper.StepIndicatorBase', {
             complete: 'complete',
             error: 'has errors',
             optional: 'Optional'
-        }
+        },
+
+        /**
+         * @cfg {String} accessibleLabel
+         * Name of the indicator for assistive technology (`role="group"` with this
+         * `aria-label`). `null` leaves the group without a name. Override for other languages.
+         */
+        accessibleLabel: 'Progress'
     },
 
     applySteps: function (steps) {
@@ -136,25 +143,75 @@ Ext.define('NC.stepper.StepIndicatorBase', {
         this.refreshIndicator();
     },
 
+    updateAccessibleLabel: function () {
+        this.refreshIndicator();
+    },
+
     /**
-     * Brings the CSS classes and, once it exists, the markup up to date with the configs.
+     * Sets several configs and brings the markup up to date once, instead of once per config.
+     * @param {Object} config
+     * @protected
+     */
+    updateIndicator: function (config) {
+        var me = this;
+
+        me.indicatorBatch = true;
+
+        try {
+            me.setConfig(config);
+        }
+        finally {
+            me.indicatorBatch = false;
+        }
+
+        me.refreshIndicator();
+    },
+
+    /**
+     * Brings the CSS classes and, once it exists, the markup up to date with the configs. The
+     * steps are written again only when their markup changed, and a step button that had the
+     * focus gets it back, so a keyboard user does not lose the place.
      * @protected
      */
     refreshIndicator: function () {
         var me = this,
-            vertical = me.getOrientation() === 'vertical';
+            vertical = me.getOrientation() === 'vertical',
+            root, views, html, focusIndex;
 
-        if (!me.indicatorReady || me.isDestroying || me.destroying || me.destroyed) {
+        if (!me.indicatorReady || me.indicatorBatch || me.isDestroying || me.destroying ||
+            me.destroyed) {
             return;
         }
 
         me[vertical ? 'addCls' : 'removeCls']('nc-stepindicator-vertical');
 
         if (me.indicatorDomReady) {
-            me.getIndicatorRoot().setHtml(me.getStepsTpl().apply({
-                steps: me.getStepViews()
-            }));
-            me.checkCompact(me.getIndicatorRoot().getWidth());
+            root = me.getIndicatorRoot();
+            views = me.getStepViews();
+            html = me.getStepsTpl().apply({
+                steps: views
+            });
+
+            me.ensureIndicatorBody(root);
+
+            // `undefined` removes the attribute.
+            root.set({
+                role: 'group',
+                'aria-label': me.getAccessibleLabel() || undefined
+            });
+
+            if (html !== me.stepsHtml) {
+                focusIndex = me.getFocusedStep();
+                me.stepsHtml = html;
+                me.indicatorBody.setHtml(html);
+
+                if (focusIndex !== null) {
+                    me.focusStep(focusIndex);
+                }
+            }
+
+            me.announceStep(views);
+            me.checkCompact(root.getWidth());
         }
     },
 
@@ -201,19 +258,24 @@ Ext.define('NC.stepper.StepIndicatorBase', {
     // Arrow keys, Home and End move the focus between the step buttons.
     onIndicatorKeyDown: function (e, target) {
         var me = this,
-            buttons = me.getIndicatorRoot().query('.nc-step-btn:not([disabled])'),
+            root = me.getIndicatorRoot(),
+            buttons = root.query('.nc-step-btn:not([disabled])'),
             index = Ext.Array.indexOf(buttons, target),
             key = e.getKey(),
+            // Right to left: the arrows point the other way.
+            rtl = root.getStyle('direction') === 'rtl',
+            forwardKey = rtl ? e.LEFT : e.RIGHT,
+            backKey = rtl ? e.RIGHT : e.LEFT,
             next;
 
         if (index < 0) {
             return;
         }
 
-        if (key === e.RIGHT || key === e.DOWN) {
+        if (key === forwardKey || key === e.DOWN) {
             next = Math.min(buttons.length - 1, index + 1);
         }
-        else if (key === e.LEFT || key === e.UP) {
+        else if (key === backKey || key === e.UP) {
             next = Math.max(0, index - 1);
         }
         else if (key === e.HOME) {
@@ -231,9 +293,53 @@ Ext.define('NC.stepper.StepIndicatorBase', {
     },
 
     privates: {
+        // The root holds a live region, which must stay in the page for screen readers to
+        // announce its changes, and the body that is rewritten with the steps.
+        ensureIndicatorBody: function (root) {
+            var me = this;
+
+            if (!me.indicatorBody) {
+                root.setHtml('<span class="nc-step-live" role="status" aria-live="polite"></span>' +
+                    '<div class="nc-step-body"></div>');
+                me.liveEl = root.down('.nc-step-live');
+                me.indicatorBody = root.down('.nc-step-body');
+                me.stepsHtml = null;
+            }
+        },
+
+        // Says the step out loud when the active step changes (not when it is first drawn).
+        announceStep: function (views) {
+            var me = this,
+                active = me.getActiveStep();
+
+            if (me.announcedStep !== undefined && me.announcedStep !== active && views[active]) {
+                me.liveEl.setHtml(Ext.String.htmlEncode(views[active].label));
+            }
+
+            me.announcedStep = active;
+        },
+
+        // Index of the step button that has the focus, or `null`.
+        getFocusedStep: function () {
+            var me = this,
+                active = Ext.Element.getActiveElement(true);
+
+            return active && me.indicatorBody.contains(active) && Ext.fly(active).hasCls('nc-step-btn') ?
+                +Ext.fly(active).getAttribute('data-index') : null;
+        },
+
+        focusStep: function (index) {
+            var button = this.indicatorBody.down('.nc-step-btn[data-index="' + index + '"]:not([disabled])');
+
+            if (button) {
+                button.focus();
+            }
+        },
+
         /** Gets what the markup needs for each step. */
         getStepViews: function () {
             var me = this,
+                id = me.getId(),
                 // A `null` default is not passed through applySteps.
                 steps = Ext.Array.from(me.getSteps()),
                 active = me.getActiveStep(),
@@ -257,10 +363,19 @@ Ext.define('NC.stepper.StepIndicatorBase', {
                     note: error || (step.optional ? labels.optional : ''),
                     cls: Ext.String.format('nc-step-{0}{1}{2}{3}', state,
                         isActive ? ' nc-step-active' : '',
-                        complete && !isActive && !error ? ' nc-step-complete' : '',
+                        // The active step shows the check mark too (in the active color).
+                        complete && !error ? ' nc-step-complete' : '',
                         step.optional ? ' nc-step-optional' : ''),
-                    marker: error ? '!' : ((complete && !isActive) ? '' : index + 1),
-                    iconCls: !error && !(complete && !isActive) ? step.iconCls : '',
+                    marker: error ? '!' : (complete ? '' : index + 1),
+                    iconCls: !error && !complete ? step.iconCls : '',
+                    descId: id + '-desc' + index,
+                    noteId: id + '-note' + index,
+                    // The description and the note (the error message) are read after the label.
+                    describedBy: (step.description || error || step.optional) ?
+                        ' aria-describedby="' + Ext.Array.clean([
+                            step.description ? id + '-desc' + index : '',
+                            error || step.optional ? id + '-note' + index : ''
+                        ]).join(' ') + '"' : '',
                     tabindex: isActive ? 0 : -1,
                     disabled: selectable ? '' : ' disabled',
                     current: isActive ? ' aria-current="step"' : '',
@@ -279,15 +394,15 @@ Ext.define('NC.stepper.StepIndicatorBase', {
                     '<tpl for="steps">',
                         '<li class="nc-step {cls}">',
                             '<button type="button" class="nc-step-btn" data-index="{index}" ',
-                                'tabindex="{tabindex}"{disabled}{current} aria-label="{label:htmlEncode}">',
+                                'tabindex="{tabindex}"{disabled}{current}{describedBy} aria-label="{label:htmlEncode}">',
                                 '<span class="nc-step-marker" aria-hidden="true">',
                                     '<tpl if="iconCls"><span class="{iconCls:htmlEncode}"></span>',
                                     '<tpl else>{marker}</tpl>',
                                 '</span>',
                                 '<span class="nc-step-text">',
                                     '<span class="nc-step-title">{title:htmlEncode}</span>',
-                                    '<tpl if="description"><span class="nc-step-desc">{description:htmlEncode}</span></tpl>',
-                                    '<tpl if="note"><span class="nc-step-note">{note:htmlEncode}</span></tpl>',
+                                    '<tpl if="description"><span class="nc-step-desc" id="{descId}">{description:htmlEncode}</span></tpl>',
+                                    '<tpl if="note"><span class="nc-step-note" id="{noteId}">{note:htmlEncode}</span></tpl>',
                                 '</span>',
                             '</button>',
                             '<span class="nc-step-connector" aria-hidden="true"></span>',
@@ -302,6 +417,7 @@ Ext.define('NC.stepper.StepIndicatorBase', {
         var me = this;
 
         me.indicatorReady = me.indicatorDomReady = false;
+        me.indicatorBody = me.liveEl = null;
         me.callParent();
     },
 
