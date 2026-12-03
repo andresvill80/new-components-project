@@ -19,3 +19,14 @@
     border-radius: 4px;
     background: #fff;
 }
+
+// The right to left section: only the text direction changes.
+.skeleton-demo-rtl {
+    direction: rtl;
+}
+
+// The dark section: its background and the --nc-skeleton-* colors come from a style sheet that the
+// demo creates (custom properties are not written here to keep the Sass build simple).
+.skeleton-demo-dark {
+    max-width: 320px;
+}

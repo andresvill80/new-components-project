@@ -76,6 +76,8 @@ Ext.define('NC.skeleton.SkeletonPluginBase', {
     show: function () {
         var me = this;
 
+        // Shown by hand: it stays until hide(), whatever the store does.
+        me.shownByLoad = false;
         me.cancelHideTimer();
 
         if (me.showing || !me.attached) {
@@ -181,7 +183,39 @@ Ext.define('NC.skeleton.SkeletonPluginBase', {
         },
 
         onStoreBeforeLoad: function () {
-            this.show();
+            var me = this,
+                wasShowing = me.showing;
+
+            me.show();
+
+            if (!wasShowing) {
+                me.shownByLoad = true;
+            }
+
+            // Another beforeload listener can still cancel the load (by returning false), and a
+            // cancelled load never fires `load`: check a moment later that it really started.
+            me.cancelLoadCheck();
+            me.loadCheckTimer = Ext.defer(me.checkLoading, 50, me);
+        },
+
+        checkLoading: function () {
+            var me = this,
+                store = me.boundStore;
+
+            me.loadCheckTimer = null;
+
+            if (me.showing && me.shownByLoad && store && !store.destroyed && !store.isLoading()) {
+                me.hide();
+            }
+        },
+
+        cancelLoadCheck: function () {
+            var me = this;
+
+            if (me.loadCheckTimer) {
+                Ext.undefer(me.loadCheckTimer);
+                me.loadCheckTimer = null;
+            }
         },
 
         // Fires for failed loads too (with `successful` false).
@@ -234,14 +268,22 @@ Ext.define('NC.skeleton.SkeletonPluginBase', {
                 me.hostCls = target;
             }
 
+            // The grey shapes mean nothing to a screen reader: the host's `aria-busy` says that it
+            // is loading.
             me.overlay = target.createChild({
                 cls: 'nc-skeleton-overlay nc-skeleton-animated',
+                'aria-hidden': 'true',
                 html: NC.skeleton.SkeletonTpl.build({
                     preset: me.getPreset() || me.getDefaultPreset(host) || 'list',
                     rows: me.getRows()
                 })
             });
             me.overlay.setStyle('top', me.getOverlayTop(host, target) + 'px');
+
+            // A host that scrolls itself (a Classic data view) moves the overlay with its content:
+            // keep it in view.
+            me.overlayTarget = target;
+            me.scrollListeners = me.watchHostScroll(host, target);
 
             me.getHostEl(host).set({
                 'aria-busy': 'true'
@@ -253,8 +295,12 @@ Ext.define('NC.skeleton.SkeletonPluginBase', {
                 host = me.cmp;
 
             me.cancelHideTimer();
+            me.cancelLoadCheck();
             me.showing = false;
+            me.shownByLoad = false;
 
+            me.scrollListeners = Ext.destroy(me.scrollListeners);
+            me.overlayTarget = null;
             me.overlay = Ext.destroy(me.overlay);
 
             if (me.hostCls) {
@@ -267,6 +313,16 @@ Ext.define('NC.skeleton.SkeletonPluginBase', {
                 me.getHostEl(host).set({
                     'aria-busy': undefined
                 });
+            }
+        },
+
+        // Moves the overlay with the scroll of the host (see `watchHostScroll`).
+        onOverlayScroll: function () {
+            var me = this,
+                target = me.overlayTarget;
+
+            if (me.overlay && target && !me.destroyed) {
+                me.overlay.setStyle('top', me.getOverlayTop(me.cmp, target) + 'px');
             }
         },
 
@@ -317,6 +373,16 @@ Ext.define('NC.skeleton.SkeletonPluginBase', {
      * @protected
      */
     getOverlayTop: Ext.emptyFn,
+
+    /**
+     * Listens for the scroll of the overlay's target when the target scrolls itself, calling
+     * `onOverlayScroll`. Does nothing when the target does not scroll.
+     * @param {Ext.Component} host
+     * @param {Ext.dom.Element} target
+     * @return {Object} Destroyable listeners, or `undefined`.
+     * @protected
+     */
+    watchHostScroll: Ext.emptyFn,
 
     /**
      * Gets the element that gets `aria-busy` while the skeleton shows.

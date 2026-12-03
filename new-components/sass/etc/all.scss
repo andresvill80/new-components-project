@@ -80,6 +80,16 @@ $nc-skeleton-rect-height: 120px !default;
 // Duration of one sweep of the shimmer.
 $nc-skeleton-shimmer-duration: 1.4s !default;
 
+// Space of the presets: a row of the list and table (vertical, horizontal), a card, a row of
+// the form, the gap between the picture and the lines of a list row, and between table cells.
+$nc-skeleton-row-padding-y: 12px !default;
+$nc-skeleton-row-padding-x: 16px !default;
+$nc-skeleton-card-padding: 16px !default;
+$nc-skeleton-form-padding-y: 8px !default;
+$nc-skeleton-form-padding-x: 16px !default;
+$nc-skeleton-col-gap: 12px !default;
+$nc-skeleton-cell-gap: 16px !default;
+
 // ---------------------------------------------------------------------------
 // Stepper
 // ---------------------------------------------------------------------------

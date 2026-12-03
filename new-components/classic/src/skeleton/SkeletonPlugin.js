@@ -49,6 +49,13 @@ Ext.define('NC.skeleton.SkeletonPlugin', {
         return target === host.el ? target.getScroll().top : 0;
     },
 
+    // Only a data view scrolls its own element; a panel's body is scrolled by its view.
+    watchHostScroll: function (host, target) {
+        return target === host.el ? target.on('scroll', 'onOverlayScroll', this, {
+            destroyable: true
+        }) : null;
+    },
+
     getHostEl: function (host) {
         return host.el;
     },

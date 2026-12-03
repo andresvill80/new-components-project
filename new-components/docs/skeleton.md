@@ -14,6 +14,7 @@ Grey placeholder shapes that show where content will appear while it loads. Ther
 | `preset` | String | `null` | `'list'`, `'card'`, `'form'` or `'table'`. |
 | `rows` | Number | by preset | Repeat count of the preset: list 5, card 1, form 4, table 6. |
 | `animated` | Boolean | `true` | Shimmer. It also stops by itself when the system asks for reduced motion. |
+| `loadingText` | String | `'Loading'` | Accessible name of the skeleton: it has `role="status"` and this text as `aria-label`, so screen readers say that something is loading. `null` hides the skeleton from assistive technology (`aria-hidden`), for one inside a container that already says it is loading. |
 | `width`, `height` | Number | | The standard component configs. Without them a text skeleton is as wide as its container, a circle is 40px and a rect is 120px high. |
 
 ## Plugin configs
@@ -39,6 +40,9 @@ The plugin has no events: listen to the store's `beforeload` and `load`.
 ## How the plugin behaves
 
 - Shows on the store's `beforeload`, hides on `load`, which also fires when the load fails.
+- If another `beforeload` listener cancels the load (returns `false`), no `load` ever fires: the plugin checks 50 ms later that the store is really loading and hides the skeleton if it is not. A skeleton shown by hand with `show()` is not affected.
+- The skeleton overlay is `aria-hidden`; the host gets `aria-busy="true"` instead.
+- When the host is given another store, the plugin follows it at once (Modern: on `storechange`), so the skeleton covers the new store's first load.
 - A store that is already loading when the plugin binds shows the skeleton at once.
 - Switches off the host's own load mask while attached (Classic: the view's `loadMask`; Modern: `loadingText`) so two loading indicators do not stack.
 - Sets `aria-busy="true"` on the host while shown.
@@ -74,7 +78,7 @@ Modern grid:
 A form (no store of its own): follow a store or drive it by hand.
 
 ```javascript
-// Classic; in Modern use `form.findPlugin('nc-skeleton')` the same way.
+// The same call in Classic and Modern (`findPlugin` exists in both):
 var plugin = form.findPlugin('nc-skeleton');
 
 plugin.setStore(profileStore);   // shows while profileStore loads
@@ -92,12 +96,15 @@ Standalone:
 
 ## Styling
 
-- Variables in `sass/etc/all.scss`: `$nc-skeleton-color`, `$nc-skeleton-highlight`, `$nc-skeleton-overlay-background` (set it to the background of your grids), sizes and `$nc-skeleton-shimmer-duration`.
+- Variables in `sass/etc/all.scss`: `$nc-skeleton-color`, `$nc-skeleton-highlight`, `$nc-skeleton-overlay-background` (set it to the background of your grids), sizes, the space of the presets (`$nc-skeleton-row-padding-y`, `-x`, `$nc-skeleton-card-padding`, `$nc-skeleton-form-padding-y`, `-x`, `$nc-skeleton-col-gap`, `$nc-skeleton-cell-gap`) and `$nc-skeleton-shimmer-duration`.
+- Dark pages, without rebuilding the SASS: set the CSS custom properties `--nc-skeleton-color`, `--nc-skeleton-highlight` and `--nc-skeleton-overlay-background` on any container, for example `.my-dark-panel { --nc-skeleton-color: #3c4043; --nc-skeleton-highlight: #5f6368; --nc-skeleton-overlay-background: #202124; }`. The SASS variables are the fallback.
+- Right to left: the gaps use logical CSS properties, so a list row puts the picture on the right of the page. The shimmer always sweeps from left to right.
 - Classes: `.nc-skeleton`, `.nc-skeleton-item`, `.nc-skeleton-overlay`, `.nc-skeleton-animated`.
 - The shimmer is CSS only and is disabled under `@media (prefers-reduced-motion: reduce)`.
 
 ## Known limitations
 
 - A Classic plain data view (`Ext.view.View`) that gets its store later through `bind` is not detected, because the view only refreshes after it loads. Give the view its store directly, or call `plugin.setStore(store)`.
-- The skeleton covers the host's body. A Classic data view that scrolls is its own scrolling element; the skeleton is kept in view when scrolled.
+- The skeleton covers the host's body. A Classic data view that scrolls is its own scrolling element; the skeleton follows its scroll so it stays over the part in view.
+- While the skeleton covers a grid or list, the rows under it can still be reached with the Tab key; the host's `aria-busy` tells screen readers it is loading.
 - Presets are fixed layouts. For a different layout, build one from several `nc-skeleton` widgets and show it with `show()` / `hide()` on your own container.

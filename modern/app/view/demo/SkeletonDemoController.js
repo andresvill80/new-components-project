@@ -34,8 +34,27 @@ Ext.define('MyApp.view.demo.SkeletonDemoController', {
         }));
     },
 
+    // Another listener cancels the load (returning false from beforeload): the store never fires
+    // load, and the skeleton must still go away.
+    onCancelGrid: function () {
+        var store = this.lookup('hostGrid').getStore();
+
+        store.on('beforeload', function () {
+            return false;
+        }, this, { single: true });
+        store.load();
+    },
+
     onReloadList: function () {
         this.lookup('hostList').getStore().load();
+    },
+
+    // Scrolls first: the skeleton must cover the part of the list that is in view.
+    onScrollReloadList: function () {
+        var list = this.lookup('hostList');
+
+        list.getScrollable().scrollBy(0, 120);
+        list.getStore().load();
     },
 
     // The form has no store, so the plugin follows the store of the view model.

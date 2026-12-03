@@ -69,9 +69,10 @@ Ext.define('NC.skeleton.SkeletonPlugin', {
         }
     },
 
-    // A data view refreshes whenever it is given another store.
+    // A data view fires `storechange` as soon as it is given another store. (`refresh` is too late:
+    // it only fires once the new store has loaded, so the skeleton would miss that load.)
     bindHostStoreChange: function (host) {
-        return host.isDataView ? host.on('refresh', 'onHostStoreChange', this, {
+        return host.isDataView ? host.on('storechange', 'onHostStoreChange', this, {
             destroyable: true
         }) : null;
     },

@@ -53,7 +53,20 @@ Ext.define('NC.skeleton.SkeletonBase', {
          * `true` for the shimmer. The shimmer is also switched off for users who prefer reduced
          * motion.
          */
-        animated: true
+        animated: true,
+
+        /**
+         * @cfg {String} loadingText
+         * Accessible name of the skeleton (`aria-label` of a `role="status"` element), read by
+         * screen readers instead of the grey shapes. Override for other languages. `null` hides
+         * the skeleton from assistive technology (`aria-hidden`), for a skeleton whose
+         * container already says that it is loading.
+         */
+        loadingText: 'Loading'
+    },
+
+    applyLoadingText: function (text) {
+        return Ext.String.trim(Ext.valueFrom(text, '') + '') || null;
     },
 
     applyShape: function (shape) {
@@ -92,6 +105,10 @@ Ext.define('NC.skeleton.SkeletonBase', {
         this.refreshSkeleton();
     },
 
+    updateLoadingText: function () {
+        this.refreshSkeleton();
+    },
+
     /**
      * Brings the CSS classes and, once it exists, the markup up to date with the configs.
      * @protected
@@ -100,7 +117,9 @@ Ext.define('NC.skeleton.SkeletonBase', {
         var me = this,
             preset = me.getPreset(),
             shapeCls = 'nc-skeleton-shape-' + (preset ? 'preset' : me.getShape()),
-            oldShapeCls = me.skeletonShapeCls;
+            oldShapeCls = me.skeletonShapeCls,
+            text = me.getLoadingText(),
+            root, html;
 
         if (!me.skeletonReady || me.isDestroying || me.destroying || me.destroyed) {
             return;
@@ -115,12 +134,27 @@ Ext.define('NC.skeleton.SkeletonBase', {
         me[me.getAnimated() ? 'addCls' : 'removeCls']('nc-skeleton-animated');
 
         if (me.skeletonDomReady) {
-            me.getSkeletonRoot().setHtml(NC.skeleton.SkeletonTpl.build({
+            root = me.getSkeletonRoot();
+            html = NC.skeleton.SkeletonTpl.build({
                 preset: preset,
                 rows: me.getRows(),
                 shape: me.getShape(),
                 lines: me.getLines()
-            }));
+            });
+
+            // Only write the markup when it changed: a new config that does not change the shapes
+            // (`animated`, `loadingText`) must not restart the shimmer.
+            if (html !== me.skeletonHtml) {
+                me.skeletonHtml = html;
+                root.setHtml(html);
+            }
+
+            // `undefined` removes the attribute.
+            root.set({
+                role: text ? 'status' : undefined,
+                'aria-label': text || undefined,
+                'aria-hidden': text ? undefined : 'true'
+            });
         }
     },
 

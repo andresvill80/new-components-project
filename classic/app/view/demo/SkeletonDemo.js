@@ -13,6 +13,7 @@ Ext.define('MyApp.view.demo.SkeletonDemo', {
         'Ext.form.field.Text',
         'Ext.grid.Panel',
         'Ext.toolbar.Toolbar',
+        'Ext.util.CSS',
         'Ext.view.View',
         'NC.skeleton.Skeleton',
         'NC.skeleton.SkeletonPlugin',
@@ -38,10 +39,50 @@ Ext.define('MyApp.view.demo.SkeletonDemo', {
             me.section('Grid with the plugin (table preset)', me.gridHost()),
             me.section('Data view with the plugin (list preset)', me.listHost()),
             me.section('Form with the plugin (form preset, follows a store)', me.formHost()),
-            me.section('Manual show() / hide() (card preset, minDisplayTime 600)', me.manualHost())
+            me.section('Manual show() / hide() (card preset, minDisplayTime 600)', me.manualHost()),
+            me.section('Right to left (picture and text swap sides)', me.rtlItems()),
+            me.section('Dark background (colors from CSS custom properties)', me.darkItems())
         ];
 
+        // Colors of the skeleton on a dark page are set with CSS custom properties (see the docs).
+        Ext.util.CSS.createStyleSheet(
+            '.skeleton-demo-dark { background: #202124; padding: 12px; ' +
+            '--nc-skeleton-color: #3c4043; --nc-skeleton-highlight: #5f6368; }',
+            'demo-skeleton-dark');
+
         me.callParent();
+    },
+
+    rtlItems: function () {
+        return [{
+            xtype: 'container',
+            userCls: 'skeleton-demo-rtl skeleton-demo-preset',
+            items: [{
+                xtype: 'nc-skeleton',
+                preset: 'list',
+                rows: 2
+            }, {
+                xtype: 'nc-skeleton',
+                preset: 'table',
+                rows: 2
+            }]
+        }];
+    },
+
+    darkItems: function () {
+        return [{
+            xtype: 'container',
+            userCls: 'skeleton-demo-dark',
+            items: [{
+                xtype: 'nc-skeleton',
+                preset: 'list',
+                rows: 2
+            }, {
+                xtype: 'nc-skeleton',
+                width: 260,
+                lines: 3
+            }]
+        }];
     },
 
     section: function (title, items) {
@@ -77,7 +118,10 @@ Ext.define('MyApp.view.demo.SkeletonDemo', {
             me.skeleton({ width: 160, lines: 1 }),
             me.skeleton({ shape: 'circle' }),
             me.skeleton({ shape: 'circle', width: 64, height: 64 }),
-            me.skeleton({ shape: 'rect', width: 200, height: 80 })
+            me.skeleton({ shape: 'rect', width: 200, height: 80 }),
+            // Screen readers: the default name is "Loading"; a custom one, or null to hide it.
+            me.skeleton({ width: 200, lines: 2, loadingText: 'Loading the profile' }),
+            me.skeleton({ width: 200, lines: 2, loadingText: null })
         ];
     },
 
@@ -114,6 +158,10 @@ Ext.define('MyApp.view.demo.SkeletonDemo', {
             }, {
                 text: 'Replace store',
                 handler: 'onReplaceGridStore'
+            }, {
+                // Another beforeload listener cancels the load: the skeleton must not get stuck.
+                text: 'Reload (cancelled)',
+                handler: 'onCancelGrid'
             }]
         }, {
             xtype: 'grid',
@@ -141,6 +189,10 @@ Ext.define('MyApp.view.demo.SkeletonDemo', {
             items: [{
                 text: 'Reload',
                 handler: 'onReloadList'
+            }, {
+                // Scroll while the skeleton shows: it stays over the visible part.
+                text: 'Scroll down, then reload',
+                handler: 'onScrollReloadList'
             }]
         }, {
             xtype: 'dataview',

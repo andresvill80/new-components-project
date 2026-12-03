@@ -35,6 +35,11 @@ var Ext = {
             target = classes,
             instance = config;
 
+        // Like Ext, the members of `privates` end up on the class.
+        if (config.privates) {
+            Ext.apply(config, config.privates);
+        }
+
         parts.slice(0, -1).forEach(function (part) {
             target = target[part] = target[part] || {};
         });
@@ -54,6 +59,7 @@ var Ext = {
             (Array.isArray(value) && value.length === 0);
     },
     isArray: Array.isArray,
+    isNumeric: function (v) { return !isNaN(parseFloat(v)) && isFinite(v); },
     isString: function (v) { return typeof v === 'string'; },
     isNumber: function (v) { return typeof v === 'number' && isFinite(v); },
     isObject: function (v) { return Object.prototype.toString.call(v) === '[object Object]'; },
@@ -140,6 +146,26 @@ var Ext = {
             lowercase: function (s) { return String(s).toLowerCase(); }
         }
     }
+};
+
+// Just enough of Ext.XTemplate for the templates of the package: `{name}` and a `<tpl for="name">`
+// loop over an array (no nesting, no functions, no formats).
+function renderTpl(source, data) {
+    return source.replace(/<tpl for="([^"]+)">([\s\S]*?)<\/tpl>/g, function (match, key, body) {
+        return (data[key] || []).map(function (item) {
+            return renderTpl(body, item);
+        }).join('');
+    }).replace(/\{(\w+)\}/g, function (match, key) {
+        return data[key];
+    });
+}
+
+Ext.XTemplate = function (source) {
+    this.source = Array.isArray(source) ? source.join('') : source;
+};
+
+Ext.XTemplate.prototype.apply = function (data) {
+    return renderTpl(this.source, data);
 };
 
 module.exports = { Ext: Ext, classes: classes };
