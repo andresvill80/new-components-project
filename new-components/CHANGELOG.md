@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+- Review R01 (Avatar / Avatar Group): the group updates its avatars in place when data changes (no flicker, pictures are not loaded again) instead of rebuilding them; initials keep emoji and other characters outside the BMP whole; a disabled selectable avatar no longer fires `select`, is dimmed and leaves the Tab order; new group configs `selectable` (default `true`) and `accessibleLabel`, `role="group"`, one Tab stop with Left / Right / Home / End between avatars; status dot and overlap use logical CSS properties (right to left); `--nc-avatar-ring` sets the ring color on dark backgrounds; the focus ring follows the shape of the avatar (circle, rounded, square), shows after a click as well as with the keyboard, and the focused avatar is raised above its overlapping neighbors; the numeric size font ratio is `NC.avatar.AvatarUtil.fontRatio`, checked against SASS by a Node test. No existing config, method, event or default changed.
+
+## 0.17.1
+- Review R00 (package): MIT `LICENSE`, `creator` set, stale template comments removed from `package.json`; the dual list's SASS variables moved under their own heading in `sass/etc/all.scss` (names unchanged); Readme gains requirements, quick start and license; Node tests in `tests/` (run `node tests/run.js`) check the versions agree, SASS values that must match code, the docs index, and the avatar, OTP and dual list utilities.
+
 ## 0.17.0
 - Gantt Chart, stage 3 of 3 (dependencies): drag from the circle at the end of a bar to another bar to make a finish-to-start link, framed green or red with the reason while dragging (loops, repeated links and links to summaries are rejected by `NC.schedule.Validator`); click a link to select it, Delete to remove it, double click or the right click menu to change its lag; right click a task of the tree for "Add predecessor...", "Add successor..." and "Remove all the links of this task". New: `addDependency`, `removeDependency`, `removeTaskDependencies`, `validateDependency`, `selectDependency`, `getSelectedDependency`, `editDependencyLag`, `startLinkFrom`, `cancelLink`, `showDependencyErrors`, and the events `beforedependencyadd`, `dependencyadd`, `dependencyremove`, `dependencychange`, `dependencyreject`, `dependencyselect`. Same in Classic and Modern. Holding the middle button and moving the mouse pans the timeline in both directions.
 

@@ -40,6 +40,11 @@ Ext.define('NC.avatar.AvatarGroup', {
 
         me.callParent();
         me.initAvatarGroup();
+        me.initAvatarGroupDom();
+    },
+
+    getAvatarGroupRoot: function () {
+        return this.element;
     },
 
     doDestroy: function () {

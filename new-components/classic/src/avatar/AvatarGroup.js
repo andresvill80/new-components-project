@@ -39,6 +39,17 @@ Ext.define('NC.avatar.AvatarGroup', {
         me.initAvatarGroup();
     },
 
+    afterRender: function () {
+        this.callParent();
+
+        // The element exists now.
+        this.initAvatarGroupDom();
+    },
+
+    getAvatarGroupRoot: function () {
+        return this.el;
+    },
+
     doDestroy: function () {
         this.destroyAvatarGroup();
         this.callParent();

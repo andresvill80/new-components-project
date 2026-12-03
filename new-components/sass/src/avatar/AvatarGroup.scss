@@ -5,13 +5,15 @@
 $nc-avatargroup-overlap: $nc-avatar-overlap-ratio / $nc-avatar-font-ratio;
 
 .nc-avatargroup-overlap {
+    // Logical property: the overlap is on the side where the previous avatar is, in either
+    // text direction.
     .nc-avatar + .nc-avatar {
-        margin-left: $nc-avatargroup-overlap * -1em;
+        margin-inline-start: $nc-avatargroup-overlap * -1em;
     }
 
-    // A ring in the page color separates overlapping avatars.
+    // A ring in the page color separates overlapping avatars (--nc-avatar-ring, see Avatar.scss).
     .nc-avatar-inner {
-        box-shadow: 0 0 0 $nc-avatar-status-ring $nc-avatar-ring-color;
+        box-shadow: 0 0 0 $nc-avatar-status-ring var(--nc-avatar-ring, #{$nc-avatar-ring-color});
     }
 }
 

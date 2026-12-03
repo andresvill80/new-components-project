@@ -6,3 +6,14 @@
 .demo-item {
     margin: 0 12px 12px 0;
 }
+
+// The avatar sections that show right to left text direction.
+.demo-rtl {
+    direction: rtl;
+}
+
+// The dark box also gets its background and --nc-avatar-ring from a style sheet that the demo
+// creates (a custom property is not written here to keep the Sass build simple).
+.demo-dark-box {
+    padding: 12px;
+}

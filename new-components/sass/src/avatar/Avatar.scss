@@ -136,14 +136,16 @@
 .nc-avatar-status {
     display: none;
     position: absolute;
-    right: 0;
+    // Logical property: the dot is at the end of the text direction (left in right to left).
+    inset-inline-end: 0;
     bottom: 0;
     box-sizing: border-box;
     width: $nc-avatar-status-ratio * 100%;
     height: $nc-avatar-status-ratio * 100%;
     min-width: $nc-avatar-status-min;
     min-height: $nc-avatar-status-min;
-    border: $nc-avatar-status-ring solid $nc-avatar-ring-color;
+    // A page with a dark background sets --nc-avatar-ring to its own background color.
+    border: $nc-avatar-status-ring solid var(--nc-avatar-ring, #{$nc-avatar-ring-color});
     border-radius: 50%;
 }
 
@@ -176,10 +178,25 @@
 .nc-avatar-selectable {
     cursor: pointer;
 
+    // The focus ring is drawn on the inner element, which has the shape of the avatar (circle,
+    // rounded or square), instead of as an outline of the square root. It shows for any focus
+    // (mouse, touch or keyboard) so a selected avatar is always visible, and the focused avatar
+    // is raised so an overlapping neighbor does not cover it.
     &:focus {
-        outline: 2px solid $nc-avatar-focus-color;
-        outline-offset: 2px;
+        outline: 0;
+        z-index: 1;
+
+        .nc-avatar-inner {
+            box-shadow: 0 0 0 $nc-avatar-status-ring var(--nc-avatar-ring, #{$nc-avatar-ring-color}),
+                0 0 0 ($nc-avatar-status-ring + 2px) $nc-avatar-focus-color;
+        }
     }
+}
+
+// A disabled avatar is dimmed and does not act like a button.
+.nc-avatar-disabled {
+    opacity: 0.5;
+    cursor: default;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -189,6 +206,6 @@
 }
 
 // Not `filter: brightness()`: Fashion reads brightness() as a Sass color function.
-.nc-avatar-selectable:hover .nc-avatar-inner {
+.nc-avatar-selectable:not(.nc-avatar-disabled):hover .nc-avatar-inner {
     opacity: 0.85;
 }

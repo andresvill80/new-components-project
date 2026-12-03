@@ -28,6 +28,28 @@ Custom Ext JS components for the **Classic** and **Modern** toolkits, with one p
 
 3. Run `sencha app refresh`, then `sencha app watch`.
 
+## Requirements
+
+- Ext JS 8.1 (Classic or Modern) with Sencha Cmd. The SDK is licensed separately by Sencha and is not part of this package.
+- The package requires the Ext JS `charts` package, because the PERT chart and the Gantt timeline draw with `Ext.draw` (it lives in `charts`). Cmd can only declare this per package, so the `charts` package is added to every app that requires `new-components`, even if it uses no chart-based component.
+
+## Quick start
+
+```javascript
+// Classic or Modern: the same xtype and configs
+{ xtype: 'nc-avatar', name: 'Juan Pérez' }
+```
+
+Each component has a page in `docs/` with its configs, methods and events, and a Classic and a Modern example.
+
+## Tests
+
+The pure logic (utilities, selection and layout rules) has Node tests: from this folder run `node tests/run.js`. They also check that the version in `package.json`, `NC.Version` and the top of `CHANGELOG.md` agree, and that docs and SASS values that must match code do.
+
+## License
+
+MIT, see `LICENSE`.
+
 ## Layout
 
 | Folder | Contents |

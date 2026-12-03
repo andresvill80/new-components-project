@@ -51,6 +51,12 @@ Ext.define('NC.avatar.Avatar', {
         me.refreshAvatar();
     },
 
+    updateDisabled: function () {
+        this.callParent(arguments);
+        // Runs during construction too: refreshAvatar does nothing until the avatar is ready.
+        this.refreshAvatar();
+    },
+
     getAvatarRoot: function () {
         return this.element;
     },

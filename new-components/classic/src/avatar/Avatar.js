@@ -54,6 +54,16 @@ Ext.define('NC.avatar.Avatar', {
         me.refreshAvatar();
     },
 
+    onDisable: function () {
+        this.callParent(arguments);
+        this.refreshAvatar();
+    },
+
+    onEnable: function () {
+        this.callParent(arguments);
+        this.refreshAvatar();
+    },
+
     getAvatarRoot: function () {
         return this.el;
     },
