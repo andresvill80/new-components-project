@@ -107,6 +107,10 @@ Ext.define('NC.treepicker.TreePicker', {
             store = me.getStore(),
             items = [];
 
+        if (!store) {
+            Ext.raise('NC.treepicker.TreePicker needs a `store` (a tree store) before it can open.');
+        }
+
         me.syncTreeChecks();
 
         if (me.getSearchable()) {
@@ -137,6 +141,9 @@ Ext.define('NC.treepicker.TreePicker', {
                 xtype: 'treecolumn',
                 dataIndex: me.getDisplayField(),
                 flex: 1,
+                // The renderer returns HTML (encoded, with the match in a <mark>): the cell must not
+                // encode it again.
+                cell: { encodeHtml: false },
                 renderer: function (value, record) {
                     return me.renderTreeNodeText(record);
                 }
@@ -176,6 +183,8 @@ Ext.define('NC.treepicker.TreePicker', {
 
         search = me.getSearchField();
 
+        me.bindTreeKeys();
+        me.refreshTreeLabel();
         me.syncTreeChecks();
         me.showTreeSelection(!search);
 
@@ -235,6 +244,29 @@ Ext.define('NC.treepicker.TreePicker', {
         }
     },
 
+    // Enter on a row. The grid's navigation model handles Enter itself (it toggles the check of a node
+    // that has a checkbox, and otherwise enters the cell) and never reports a tap, so a single
+    // selection would not pick, and a node that cannot be picked would not open. It also stops the
+    // event, so it does not reach the panel: this listens on the same element as the navigation model.
+    // In a multiple selection the check of a node that can be picked is left to the framework: the
+    // value follows the `checked` field (see onTreeStoreUpdate).
+    onTreeKeyDown: function (e) {
+        var me = this,
+            tree = me.getTreeGrid(),
+            location = tree && tree.getNavigationModel().getLocation(),
+            record = location && location.record;
+
+        // Space does what Enter does (the grid selects the row with it, and never picks).
+        if ((e.getKey() !== e.ENTER && e.getKey() !== e.SPACE) || !record ||
+                Ext.fly(e.target).isInputField()) {
+            return;
+        }
+
+        if (!me.getMultiSelect() || record.get('checked') == null) {
+            me.onTreeNodeActivated(record);
+        }
+    },
+
     onTreeChildTap: function (tree, location) {
         var e = location.event;
 
@@ -256,6 +288,36 @@ Ext.define('NC.treepicker.TreePicker', {
         // Before the field has its input there is nothing to show; it is shown when it has one.
         if (this.inputElement) {
             this.setInputValue(text);
+        }
+    },
+
+    getTreeFieldLabel: function () {
+        return this.getLabel();
+    },
+
+    // The tree is a grid: it needs a name, and so does the search box (a placeholder is not one).
+    setTreeAriaLabel: function (label) {
+        var tree = this.getTreeGrid(),
+            search = this.getSearchField();
+
+        if (tree) {
+            // `undefined` removes the attribute.
+            tree.element.set({ 'aria-label': label || undefined });
+        }
+
+        if (search && search.inputElement) {
+            search.inputElement.set({
+                'aria-label': label ? label + ': ' + this.searchText : this.searchText
+            });
+        }
+    },
+
+    rebindTreeStore: function (store) {
+        var tree = this.getTreeGrid();
+
+        if (tree && store) {
+            tree.setRootVisible(store.getRootVisible());
+            tree.setStore(store);
         }
     },
 
@@ -308,11 +370,22 @@ Ext.define('NC.treepicker.TreePicker', {
             var picker = this._picker;
 
             return picker && picker.isWidget ? picker.down('#treegrid') : null;
+        },
+
+        // Once for each tree: the key listener goes on the element that the navigation model uses.
+        bindTreeKeys: function () {
+            var tree = this.getTreeGrid();
+
+            if (tree && !tree.ncKeysBound) {
+                tree.ncKeysBound = true;
+                tree.getFocusEl().on('keydown', this.onTreeKeyDown, this);
+            }
         }
     },
 
     doDestroy: function () {
-        this.destroyTreePicker();
+        // After the parent: the picker (and its tree) are gone, so the store can be released.
         this.callParent();
+        this.destroyTreePicker();
     }
 });

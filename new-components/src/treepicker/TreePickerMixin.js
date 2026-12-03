@@ -14,7 +14,10 @@
  *   {@link #clearTreeSearch} when it is hidden;
  * - implement {@link #setTreeText}, {@link #revealTreeNode}, {@link #expandAllTreeNodes},
  *   {@link #setTreeSearchValue} and {@link #closeTreePicker};
- * - call {@link #destroyTreePicker} from `doDestroy`.
+ * - call {@link #destroyTreePicker} from `doDestroy`, after `callParent` (the picker no longer uses
+ *   the store then);
+ * - implement {@link #getTreeFieldLabel}, {@link #setTreeAriaLabel} and {@link #rebindTreeStore}
+ *   and call {@link #refreshTreeLabel} when the picker is shown.
  *
  * The search adds a filter to the store while the picker is open and removes it when the picker
  * closes. The checked state of a multiple selection is the `checked` field of the nodes (it is
@@ -25,7 +28,8 @@ Ext.define('NC.treepicker.TreePickerMixin', {
 
     requires: [
         'NC.treepicker.TreePickerUtil',
-        'Ext.data.StoreManager'
+        'Ext.data.StoreManager',
+        'Ext.util.Format'
     ],
 
     /**
@@ -71,7 +75,7 @@ Ext.define('NC.treepicker.TreePickerMixin', {
         /**
          * @cfg {String/Function} selectable
          * Which nodes can be picked: `'leaf'` (only leaf nodes), `'all'`, or a function that gets
-         * the node and returns `true` for the nodes that can be picked. Other nodes open and
+         * the node and returns a true value for the nodes that can be picked. Other nodes open and
          * close when they are picked. Applied when the picker is created.
          */
         selectable: 'leaf',
@@ -119,18 +123,54 @@ Ext.define('NC.treepicker.TreePickerMixin', {
          * `true` to check (or uncheck) the nodes below a node that is checked (or unchecked). It
          * only affects the nodes that can be picked and are loaded.
          */
-        cascadeCheck: false
+        cascadeCheck: false,
+
+        /**
+         * @cfg {String} accessibleLabel
+         * Name of the picker for screen readers. Without it the label of the field is used. Set it
+         * for a field that has no label.
+         */
+        accessibleLabel: null
     },
 
     applyStore: function (store) {
-        return store ? Ext.data.StoreManager.lookup(store) : null;
+        var me = this,
+            found;
+
+        if (!store) {
+            return null;
+        }
+
+        found = Ext.data.StoreManager.lookup(store);
+
+        // A store made from a configuration belongs to the field; one that was passed in (or found
+        // by its `storeId`) belongs to whoever made it.
+        if (found && !found.isStore) {
+            found = null;
+        }
+
+        // Taken over by updateStore, which also knows the store that is being replaced.
+        me.newOwnedTreeStore = (found && !store.isStore && !Ext.isString(store)) ? found : null;
+
+        return found;
     },
 
-    updateStore: function (store) {
-        var me = this;
+    updateStore: function (store, oldStore) {
+        var me = this,
+            owned = me.ownedTreeStore;
 
         Ext.destroy(me.treeStoreListeners);
         me.treeStoreListeners = null;
+
+        me.ownedTreeStore = me.newOwnedTreeStore;
+        me.newOwnedTreeStore = null;
+        me.currentTreeStore = store;
+
+        // The old store: no filter of ours left on it, and it is destroyed if the field made it.
+        me.releaseTreeStore(oldStore, !!oldStore && oldStore === owned);
+
+        me.treeSearchTerm = '';
+        me.setTreeSearchValue('');
 
         if (store) {
             me.treeStoreListeners = store.on({
@@ -141,7 +181,19 @@ Ext.define('NC.treepicker.TreePickerMixin', {
             });
         }
 
+        // An open or built picker shows the new store.
+        me.rebindTreeStore(store);
+
         me.refreshTreeText();
+        me.syncTreeChecks();
+    },
+
+    applySelectable: function (selectable) {
+        return Ext.isFunction(selectable) || selectable === 'all' ? selectable : 'leaf';
+    },
+
+    updateAccessibleLabel: function () {
+        this.refreshTreeLabel();
     },
 
     applyPathSeparator: function (separator) {
@@ -362,7 +414,8 @@ Ext.define('NC.treepicker.TreePickerMixin', {
     changeTreeChecks: function (nodes, checked) {
         var me = this,
             field = me.getValueField(),
-            values = Ext.Array.from(me.getTreeValue());
+            values = Ext.Array.from(me.getTreeValue()),
+            changed = false;
 
         Ext.Array.each(nodes, function (node) {
             var value = node.get(field),
@@ -370,11 +423,18 @@ Ext.define('NC.treepicker.TreePickerMixin', {
 
             if (checked && index === -1) {
                 values.push(value);
+                changed = true;
             }
             else if (!checked && index !== -1) {
                 Ext.Array.erase(values, index, 1);
+                changed = true;
             }
         });
+
+        // The same check can be reported twice (the tree's event and the change of the node).
+        if (!changed) {
+            return;
+        }
 
         me.setValue(values);
         me.fireEvent('select', me, me.getSelection());
@@ -411,9 +471,11 @@ Ext.define('NC.treepicker.TreePickerMixin', {
                     return util.hasMatch(node, term, field);
                 }
             });
+            me.treeFilterStore = store;
         }
         else {
             store.removeFilter('nc-treepicker-search');
+            me.treeFilterStore = null;
         }
 
         store.getRoot().cascade(function (node) {
@@ -445,9 +507,37 @@ Ext.define('NC.treepicker.TreePickerMixin', {
             if (store) {
                 store.removeFilter('nc-treepicker-search');
             }
+
+            me.treeFilterStore = null;
         }
 
         me.setTreeSearchValue('');
+    },
+
+    /**
+     * Gives the picker its accessible name again: the `accessibleLabel`, or else the label of the
+     * field. Call when the picker is shown.
+     * @protected
+     */
+    refreshTreeLabel: function () {
+        var me = this;
+
+        if (!me.destroying && !me.destroyed) {
+            me.setTreeAriaLabel(me.getTreeLabel());
+        }
+    },
+
+    /**
+     * Gets the accessible name of the picker and its search box: the `accessibleLabel`, or else
+     * the label of the field (without markup), or "".
+     * @return {String}
+     * @protected
+     */
+    getTreeLabel: function () {
+        var me = this,
+            label = me.getAccessibleLabel() || me.getTreeFieldLabel();
+
+        return label ? Ext.String.trim(Ext.util.Format.stripTags(String(label))) : '';
     },
 
     /**
@@ -491,10 +581,17 @@ Ext.define('NC.treepicker.TreePickerMixin', {
      * @protected
      */
     destroyTreePicker: function () {
-        var me = this;
+        var me = this,
+            store = me.currentTreeStore;
 
         Ext.destroy(me.treeStoreListeners);
         me.treeStoreListeners = null;
+
+        // The field can be destroyed with the picker open: the store (which may be shared) must
+        // not keep the filter of the search, and a store that the field made goes with it. The
+        // toolkit calls this after its own destroy, so the tree no longer uses the store.
+        me.releaseTreeStore(store, !!store && store === me.ownedTreeStore);
+        me.ownedTreeStore = me.currentTreeStore = null;
     },
 
     onTreeStoreLoad: function () {
@@ -506,14 +603,46 @@ Ext.define('NC.treepicker.TreePickerMixin', {
     onTreeStoreUpdate: function (store, record, type, modifiedFieldNames) {
         var me = this;
 
+        if (type !== 'edit' || !modifiedFieldNames) {
+            return;
+        }
+
         // The text of a selected node changed.
-        if (type === 'edit' && modifiedFieldNames &&
-                Ext.Array.contains(modifiedFieldNames, me.getDisplayField())) {
+        if (Ext.Array.contains(modifiedFieldNames, me.getDisplayField())) {
             me.refreshTreeText();
+        }
+
+        // A node was checked or unchecked without a tap on its checkbox, for example with the
+        // keyboard in Modern (the grid toggles `checked` itself): the value follows. A check that
+        // the value caused is skipped, and one that is already in the value changes nothing.
+        if (Ext.Array.contains(modifiedFieldNames, 'checked') && me.getMultiSelect() &&
+                !me.syncingTreeChecks) {
+            me.onTreeCheckChange(record, !!record.get('checked'));
         }
     },
 
     privates: {
+        // Takes the search filter off a store that the field stops using, or destroys it.
+        releaseTreeStore: function (store, destroy) {
+            var me = this;
+
+            if (!store || store.destroyed || store.destroying) {
+                return;
+            }
+
+            if (destroy) {
+                // Its filter goes with it.
+                store.destroy();
+            }
+            else if (me.treeFilterStore === store) {
+                store.removeFilter('nc-treepicker-search');
+            }
+
+            if (me.treeFilterStore === store) {
+                me.treeFilterStore = null;
+            }
+        },
+
         // The function that tells which nodes can be picked.
         getTreeSelectableFn: function () {
             var me = this,
@@ -546,6 +675,30 @@ Ext.define('NC.treepicker.TreePickerMixin', {
      * @protected
      */
     setTreeText: Ext.emptyFn,
+
+    /**
+     * Gets the label of the field (Classic `fieldLabel`, Modern `label`).
+     * @return {String}
+     * @abstract
+     * @protected
+     */
+    getTreeFieldLabel: Ext.emptyFn,
+
+    /**
+     * Gives the tree of the picker (and its search box) an accessible name, if they exist.
+     * @param {String} label
+     * @abstract
+     * @protected
+     */
+    setTreeAriaLabel: Ext.emptyFn,
+
+    /**
+     * Makes the tree of a picker that already exists show a store.
+     * @param {Ext.data.TreeStore} store
+     * @abstract
+     * @protected
+     */
+    rebindTreeStore: Ext.emptyFn,
 
     /**
      * Scrolls the tree to a node and highlights it.

@@ -61,6 +61,14 @@ var Ext = {
     isArray: Array.isArray,
     isNumeric: function (v) { return !isNaN(parseFloat(v)) && isFinite(v); },
     isString: function (v) { return typeof v === 'string'; },
+    isFunction: function (v) { return typeof v === 'function'; },
+    destroy: function () {
+        Array.prototype.slice.call(arguments).forEach(function (item) {
+            if (item && item.destroy) {
+                item.destroy();
+            }
+        });
+    },
     isNumber: function (v) { return typeof v === 'number' && isFinite(v); },
     isObject: function (v) { return Object.prototype.toString.call(v) === '[object Object]'; },
     isDate: function (v) { return Object.prototype.toString.call(v) === '[object Date]'; },
@@ -115,6 +123,14 @@ var Ext = {
         },
         equals: function (a, b) {
             return a.length === b.length && a.every(function (item, i) { return item === b[i]; });
+        },
+        unique: function (array) {
+            return array.filter(function (item, i) { return array.indexOf(item) === i; });
+        },
+        erase: function (array, index, count) {
+            array.splice(index, count);
+
+            return array;
         }
     },
 
@@ -137,6 +153,11 @@ var Ext = {
             return words ? words.split(/\s+/).filter(Boolean) : [];
         },
         capitalize: function (s) { return s.charAt(0).toUpperCase() + s.slice(1); },
+        htmlEncode: function (s) {
+            return String(s).replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;')
+                .replace(/"/g, '&quot;');
+        },
+        escapeRegex: function (s) { return String(s).replace(/([-.*+?\^${}()|\[\]\/\\])/g, '\\$1'); },
         format: function (text) {
             var args = Array.prototype.slice.call(arguments, 1);
 
@@ -249,7 +270,8 @@ var Ext = {
     util: {
         Format: {
             uppercase: function (s) { return String(s).toUpperCase(); },
-            lowercase: function (s) { return String(s).toLowerCase(); }
+            lowercase: function (s) { return String(s).toLowerCase(); },
+            stripTags: function (s) { return String(s).replace(/<\/?[^>]+>/gi, ''); }
         }
     }
 };

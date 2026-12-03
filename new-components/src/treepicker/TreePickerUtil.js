@@ -31,13 +31,13 @@ Ext.define('NC.treepicker.TreePickerUtil', {
     /**
      * Makes a function that tells whether a node can be picked.
      * @param {String/Function} selectable `'leaf'` (only leaf nodes), `'all'`, or a function
-     * that gets the node and returns `true` for the nodes that can be picked.
+     * that gets the node and returns a true value for the nodes that can be picked.
      * @return {Function}
      */
     getSelectableFn: function (selectable) {
         if (Ext.isFunction(selectable)) {
             return function (node) {
-                return !node.isRoot() && selectable(node) === true;
+                return !node.isRoot() && !!selectable(node);
             };
         }
 

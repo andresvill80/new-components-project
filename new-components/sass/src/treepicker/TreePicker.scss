@@ -2,14 +2,34 @@
 //
 //   .nc-treepicker-panel     the picker (the tree panel in Classic, the floated panel in Modern)
 //   .nc-tp-mark              the part of a node text that the search found
+//
+// The colors can be set on a page (a dark one, for example) with custom properties, which are
+// read where the picker is: it floats on the page body, outside the field.
+//
+//   --nc-treepicker-background        background of the picker
+//   --nc-treepicker-mark-background   background of the part that the search found
+//   --nc-treepicker-mark-color        text color of that part
 
 .nc-treepicker-panel {
-    background: $nc-treepicker-background;
+    background: var(--nc-treepicker-background, #{$nc-treepicker-background});
+
+    // The framework paints its own white behind the tree: let our background show. The rows that are
+    // selected, hovered or focused keep the theme's colors.
+    .x-boundlist-body,
+    .x-grid-header-ct,
+    .x-column-header,
+    .x-grid,
+    .x-panel-body-el,
+    .x-body-el,
+    .x-grid-item:not(.x-grid-item-selected):not(.x-grid-item-over):not(.x-grid-item-focused),
+    .x-gridrow:not(.x-selected):not(.x-hovered) {
+        background: transparent;
+    }
 }
 
 .nc-tp-mark {
     padding: 0;
-    background: $nc-treepicker-mark-background;
-    color: $nc-treepicker-mark-color;
+    background: var(--nc-treepicker-mark-background, #{$nc-treepicker-mark-background});
+    color: var(--nc-treepicker-mark-color, #{$nc-treepicker-mark-color});
     border-radius: 2px;
 }

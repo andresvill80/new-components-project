@@ -36,8 +36,25 @@ Ext.define('MyApp.view.demo.TreePickerDemo', {
             me.section('A lazy tree: each level is loaded when its node opens', me.lazy()),
             me.section('A value set before the store has loaded (1.5 s)', me.beforeLoad()),
             me.section('Inside a form', me.formDemo()),
-            me.section('Methods', me.methods())
+            me.section('Methods', me.methods()),
+            me.section('The store: replace it, and destroy a field that is searching', me.lifecycle()),
+            me.section('Accessible name and keyboard', me.access()),
+            me.section('Dark page (CSS custom properties)', me.dark())
         ]);
+
+        // Colors of the picker on a dark page are set with CSS custom properties (see the docs). The
+        // picker floats on the page body, so they are set on the body.
+        Ext.util.CSS.createStyleSheet(
+            '.treepicker-demo-dark-page { --nc-treepicker-background: #202124; ' +
+            '--nc-treepicker-mark-background: #8ab4f8; --nc-treepicker-mark-color: #202124; } ' +
+            // The text of the rows is the theme's: a dark theme sets it, here it is set by hand.
+            '.treepicker-demo-dark-page .nc-treepicker-panel *:not(.nc-tp-mark) { color: #e8eaed; } ' +
+            '.treepicker-demo-dark-page .nc-treepicker-panel input { background: #303134; } ' +
+            '.treepicker-demo-dark-page .nc-treepicker-panel .x-grid-item-over, ' +
+            '.treepicker-demo-dark-page .nc-treepicker-panel .x-hovered { background: #303134; } ' +
+            '.treepicker-demo-dark-page .nc-treepicker-panel .x-grid-item-selected, ' +
+            '.treepicker-demo-dark-page .nc-treepicker-panel .x-selected { background: #394457; }',
+            'treepicker-demo-dark-style');
     },
 
     section: function (title, items) {
@@ -252,6 +269,89 @@ Ext.define('MyApp.view.demo.TreePickerDemo', {
                 reference: 'methods',
                 label: 'Controlled',
                 placeholder: 'Select cities',
+                store: me.regions(),
+                multiSelect: true,
+                searchable: true
+            })
+        ];
+    },
+
+    lifecycle: function () {
+        var me = this;
+
+        return [
+            me.hint('<code>setStore()</code> on a field whose picker has been opened must show the ' +
+                'new tree, with the search box empty and the checks of the value. The temporary ' +
+                'fields never open: the first searches a store that is shared (the filter must be ' +
+                'gone once the field is destroyed), the second made its own store (it must be ' +
+                'destroyed with it). The results go to the event log.'),
+            {
+                xtype: 'toolbar',
+                items: [{
+                    text: 'setStore(categories)',
+                    handler: 'onSwapCategories'
+                }, {
+                    text: 'setStore(regions)',
+                    handler: 'onSwapRegions'
+                }, {
+                    text: 'Create and destroy temporary fields',
+                    handler: 'onTemporaryFields'
+                }]
+            },
+            me.tree({
+                reference: 'swap',
+                label: 'Swappable',
+                placeholder: 'Open it, then swap the store',
+                store: me.regions(),
+                multiSelect: true,
+                searchable: true,
+                value: ['es-madrid']
+            })
+        ];
+    },
+
+    access: function () {
+        var me = this;
+
+        return [
+            me.hint('With a screen reader the picker is announced with a name: the label of the ' +
+                'field, or <code>accessibleLabel</code> for a field with no label (the second one). ' +
+                'In the tree, Enter picks a place (single select) or checks it (multiple select); ' +
+                'Esc clears the search, then closes; Down in the search box goes to the tree.'),
+            me.tree({
+                label: 'Place',
+                placeholder: 'Select a place',
+                store: me.regions(),
+                selectable: 'all',
+                searchable: true
+            }),
+            me.tree({
+                accessibleLabel: 'Pick a city',
+                placeholder: 'A field with no label',
+                store: me.regions(),
+                multiSelect: true,
+                searchable: true
+            })
+        ];
+    },
+
+    dark: function () {
+        var me = this;
+
+        return [
+            me.hint('Switches the page to dark colors: the background of the picker and the mark of ' +
+                'the search come from custom properties.'),
+            {
+                xtype: 'toolbar',
+                items: [{
+                    text: 'Toggle dark page',
+                    enableToggle: true,
+                    toggleHandler: 'onToggleDark'
+                }]
+            },
+            me.tree({
+                label: 'Cities',
+                placeholder: 'Open it and search for "a"',
                 store: me.regions(),
                 multiSelect: true,
                 searchable: true

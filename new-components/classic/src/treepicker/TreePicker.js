@@ -90,6 +90,10 @@ Ext.define('NC.treepicker.TreePicker', {
             height = me.getPickerHeight(),
             picker;
 
+        if (!store) {
+            Ext.raise('NC.treepicker.TreePicker needs a `store` (a tree store) before it can open.');
+        }
+
         me.syncTreeChecks();
 
         // Like the other pickers, it finds its floating parent through `pickerField`.
@@ -198,6 +202,7 @@ Ext.define('NC.treepicker.TreePicker', {
             picker = me.picker,
             search = me.getSearchField();
 
+        me.refreshTreeLabel();
         me.syncTreeChecks();
         me.showTreeSelection(!search);
         me.fitTreePicker();
@@ -254,8 +259,14 @@ Ext.define('NC.treepicker.TreePicker', {
             search = me.getSearchField(),
             key = e.getKey();
 
-        if (key === e.ENTER || (key === e.SPACE && me.getMultiSelect())) {
-            me.onTreeNodeActivated(record);
+        // Space does what Enter does. In a multiple selection the navigation model toggles the
+        // checkbox of a node that has one, and the value follows (see onTreeStoreUpdate): toggling
+        // it here too would undo it.
+        if (key === e.ENTER || key === e.SPACE) {
+            if (!me.getMultiSelect() || record.get('checked') == null) {
+                me.onTreeNodeActivated(record);
+            }
+
             e.stopEvent();
         }
         else if (key === e.ESC) {
@@ -281,6 +292,37 @@ Ext.define('NC.treepicker.TreePicker', {
 
     setTreeText: function (text) {
         this.setRawValue(text);
+    },
+
+    getTreeFieldLabel: function () {
+        return this.getFieldLabel();
+    },
+
+    // The tree is a treegrid: it needs a name, and so does the search box (a placeholder is not one).
+    setTreeAriaLabel: function (label) {
+        var picker = this.picker,
+            search = this.getSearchField();
+
+        if (picker && picker.rendered) {
+            // `undefined` removes the attribute.
+            picker.ariaEl.set({ 'aria-label': label || undefined });
+        }
+
+        if (search && search.rendered) {
+            search.inputEl.set({
+                'aria-label': label ? label + ': ' + this.searchText : this.searchText
+            });
+        }
+    },
+
+    rebindTreeStore: function (store) {
+        var picker = this.picker;
+
+        if (picker && store) {
+            // The panel gives its `rootVisible` to the store it is given: keep the store's own.
+            picker.rootVisible = store.getRootVisible();
+            picker.setStore(store);
+        }
     },
 
     revealTreeNode: function (node, focus) {
@@ -331,7 +373,8 @@ Ext.define('NC.treepicker.TreePicker', {
     },
 
     doDestroy: function () {
-        this.destroyTreePicker();
+        // After the parent: the picker (and its tree) are gone, so the store can be released.
         this.callParent();
+        this.destroyTreePicker();
     }
 });
