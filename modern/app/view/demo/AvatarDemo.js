@@ -10,6 +10,7 @@ Ext.define('MyApp.view.demo.AvatarDemo', {
         'Ext.Button',
         'Ext.field.Select',
         'Ext.field.Text',
+        'Ext.util.CSS',
         'NC.avatar.Avatar',
         'NC.avatar.AvatarGroup',
 
@@ -37,15 +38,22 @@ Ext.define('MyApp.view.demo.AvatarDemo', {
             me.section('Pictures: valid, broken URL, no picture', me.pictureAvatars()),
             me.section('Status', me.statusAvatars()),
             me.section('Selectable (tap, Enter or Space; Tab to focus)', me.selectableAvatars()),
-            me.section('Groups', me.groups())
+            me.section('Groups (Tab to a group, then Left / Right / Home / End)', me.groups()),
+            me.section('Right to left (status dot and overlap flip)', me.rtlItems(), 'demo-rtl'),
+            me.section('Dark background (ring color from --nc-avatar-ring)', me.darkItems())
         ]);
+
+        // Lets a page set the ring color of the avatars to its own background (see the docs).
+        Ext.util.CSS.createStyleSheet(
+            '.demo-dark-box { background: #202124; --nc-avatar-ring: #202124; }',
+            'demo-avatar-dark');
     },
 
-    section: function (title, items) {
+    section: function (title, items, userCls) {
         return {
             xtype: 'panel',
             title: title,
-            userCls: 'demo-section',
+            userCls: 'demo-section' + (userCls ? ' ' + userCls : ''),
             bodyPadding: 12,
             items: items
         };
@@ -128,7 +136,8 @@ Ext.define('MyApp.view.demo.AvatarDemo', {
             items = [];
 
         // "  " and "" have no initials and show the neutral placeholder.
-        Ext.Array.each(['Ana', 'Juan Pérez', 'María José López Hernández', 'ÁÉÍ Ñandú', 'Zoë', '  ', ''],
+        Ext.Array.each(['Ana', 'Juan Pérez', 'María José López Hernández', 'ÁÉÍ Ñandú', 'Zoë', '  ', '',
+            '👩‍💻 Dev Girl', '😀 Smile'],
             function (name) {
                 items.push(me.avatar({
                     name: name,
@@ -199,12 +208,55 @@ Ext.define('MyApp.view.demo.AvatarDemo', {
                 selectable: true,
                 listeners: { select: 'onSelect' }
             }),
+            // A disabled avatar does not fire select and leaves the tab order.
+            me.avatar({
+                name: 'Disabled',
+                avatarSize: 'large',
+                selectable: true,
+                disabled: true,
+                listeners: { select: 'onSelect' }
+            }),
             me.avatar({
                 name: 'Not Selectable',
                 avatarSize: 'large',
                 listeners: { select: 'onSelect' }
             })
         ];
+    },
+
+    /** People for the right to left and dark sections. */
+    sampleGroup: function (config) {
+        return Ext.apply({
+            xtype: 'nc-avatargroup',
+            userCls: 'demo-item',
+            max: 4,
+            avatars: [
+                { name: 'Ana', status: 'online' }, { name: 'Juan Pérez' }, { name: 'Luis Gómez' },
+                { name: 'Zoë Smith' }, { name: 'Carlos Díaz' }, { name: 'Marta Ruiz' }
+            ]
+        }, config);
+    },
+
+    rtlItems: function () {
+        var me = this;
+
+        return [
+            me.avatar({ name: 'Ana Ruiz', status: 'online', avatarSize: 'large' }),
+            me.sampleGroup()
+        ];
+    },
+
+    darkItems: function () {
+        var me = this;
+
+        return [{
+            xtype: 'container',
+            userCls: 'demo-dark-box',
+            items: [
+                me.avatar({ name: 'Ana Ruiz', status: 'online', avatarSize: 'large' }),
+                me.sampleGroup()
+            ]
+        }];
     },
 
     groups: function () {
@@ -240,6 +292,21 @@ Ext.define('MyApp.view.demo.AvatarDemo', {
             overlap: false,
             listeners: { avatarselect: 'onAvatarSelect', overflowselect: 'onOverflowSelect' }
         }, {
+            // A named group: arrow keys move between its avatars.
+            xtype: 'nc-avatargroup',
+            userCls: 'demo-item',
+            accessibleLabel: 'Project members',
+            avatars: twelve.slice(0, 6),
+            max: 5,
+            listeners: { avatarselect: 'onAvatarSelect', overflowselect: 'onOverflowSelect' }
+        }, {
+            // Display only: no tab stops, no events.
+            xtype: 'nc-avatargroup',
+            userCls: 'demo-item',
+            selectable: false,
+            avatars: twelve.slice(0, 5),
+            listeners: { avatarselect: 'onAvatarSelect', overflowselect: 'onOverflowSelect' }
+        }, {
             xtype: 'container',
             layout: {
                 type: 'hbox',
@@ -258,6 +325,11 @@ Ext.define('MyApp.view.demo.AvatarDemo', {
                 text: 'Add person (store)',
                 userCls: 'demo-item',
                 handler: 'onAddPerson'
+            }, {
+                xtype: 'button',
+                text: 'Rename first (no flicker)',
+                userCls: 'demo-item',
+                handler: 'onRenamePerson'
             }, {
                 xtype: 'button',
                 text: 'Remove last',

@@ -18,6 +18,26 @@ Ext.define('NC.avatar.AvatarUtil', {
     paletteSize: 8,
 
     /**
+     * @property {Number} fontRatio
+     * Share of the avatar size used for the initials' font size. The avatar uses it for a numeric
+     * `avatarSize`; keep it equal to `$nc-avatar-font-ratio` in `sass/etc/all.scss` (a Node test
+     * checks that they match).
+     */
+    fontRatio: 0.4,
+
+    /**
+     * Gets the first character of a word as a whole: a character outside the Basic Multilingual
+     * Plane (an emoji, for example) is two code units in a string, and `charAt(0)` would return half of it.
+     * @param {String} word
+     * @return {String}
+     * @private
+     */
+    firstChar: function (word) {
+        // native: Ext JS has no API that splits a string by code points; Array.from does
+        return Array.from(word)[0] || '';
+    },
+
+    /**
      * Gets the initials of a name: the first letter of the first and of the last word,
      * uppercased. A single word gives one letter, an empty name gives `''`.
      *
@@ -28,15 +48,16 @@ Ext.define('NC.avatar.AvatarUtil', {
      * @return {String}
      */
     getInitials: function (name) {
-        var words = Ext.String.splitWords(Ext.String.trim(Ext.valueFrom(name, '') + '')),
+        var me = this,
+            words = Ext.String.splitWords(Ext.String.trim(Ext.valueFrom(name, '') + '')),
             first, last;
 
         if (Ext.isEmpty(words)) {
             return '';
         }
 
-        first = words[0].charAt(0);
-        last = words.length > 1 ? words[words.length - 1].charAt(0) : '';
+        first = me.firstChar(words[0]);
+        last = words.length > 1 ? me.firstChar(words[words.length - 1]) : '';
 
         return Ext.util.Format.uppercase(first + last);
     },

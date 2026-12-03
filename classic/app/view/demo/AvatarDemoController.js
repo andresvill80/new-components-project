@@ -45,6 +45,16 @@ Ext.define('MyApp.view.demo.AvatarDemoController', {
         });
     },
 
+    // Changes one record: the group updates that avatar in place, so the other pictures do not
+    // flicker or load again.
+    onRenamePerson: function () {
+        var first = this.getViewModel().getStore('people').first();
+
+        if (first) {
+            first.set('name', first.get('name') === 'Renamed' ? 'Ana' : 'Renamed');
+        }
+    },
+
     onRemovePerson: function () {
         var store = this.getViewModel().getStore('people');
 

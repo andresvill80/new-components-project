@@ -118,7 +118,8 @@ Ext.define('NC.avatar.AvatarBase', {
 
         /**
          * @cfg {String} accessibleLabel
-         * Replaces the accessible label, which is the name plus the status.
+         * Replaces the name in the accessible label. The label is this text (or the name) plus
+         * the status, for example "Juan Pérez, Online".
          */
         accessibleLabel: null,
 
@@ -129,6 +130,14 @@ Ext.define('NC.avatar.AvatarBase', {
          */
         tipText: null
     },
+
+    /**
+     * @property {Number} avatarTabIndex
+     * The `tabindex` of a selectable avatar: `0`, or `-1` when a group moves the tab stop to
+     * another of its avatars (arrow keys then move between them).
+     * @protected
+     */
+    avatarTabIndex: 0,
 
     privates: {
         /** @property {String[]} sizes Valid named sizes. */
@@ -246,7 +255,7 @@ Ext.define('NC.avatar.AvatarBase', {
     /**
      * Calculates everything the view needs from the current configs.
      * @return {Object} `cls` (array of CSS classes), `initialsHtml`, `px` (custom size or
-     * `null`), `label` (accessible label), `tipHtml` (or `null`) and `selectable`.
+     * `null`), `label` (accessible label), `tipHtml` (or `null`), `selectable` and `disabled`.
      * @protected
      */
     getAvatarInfo: function () {
@@ -288,8 +297,12 @@ Ext.define('NC.avatar.AvatarBase', {
         if (me.getSelectable()) {
             cls.push('nc-avatar-selectable');
         }
+        if (me.isDisabled()) {
+            cls.push('nc-avatar-disabled');
+        }
 
         return {
+            disabled: me.isDisabled(),
             cls: cls,
             initialsHtml: Ext.String.htmlEncode(initials),
             px: Ext.isNumber(size) ? size : null,
@@ -340,17 +353,18 @@ Ext.define('NC.avatar.AvatarBase', {
 
         me.initialsEl.setHtml(info.initialsHtml);
 
-        // `undefined` removes the attribute.
+        // `undefined` removes the attribute. A disabled avatar leaves the tab order.
         root.set({
             role: info.selectable ? 'button' : 'img',
             'aria-label': info.label,
-            tabindex: info.selectable ? 0 : undefined
+            'aria-disabled': info.selectable && info.disabled ? 'true' : undefined,
+            tabindex: info.selectable && !info.disabled ? me.avatarTabIndex : undefined
         });
 
         root.setStyle({
             width: px ? px + 'px' : '',
             height: px ? px + 'px' : '',
-            fontSize: px ? Math.round(px * 0.4) + 'px' : ''
+            fontSize: px ? Math.round(px * NC.avatar.AvatarUtil.fontRatio) + 'px' : ''
         });
 
         // The image only shows once it has loaded, so a failed or slow image leaves the
@@ -394,7 +408,7 @@ Ext.define('NC.avatar.AvatarBase', {
     onAvatarKeyDown: function (e) {
         var key = e.getKey();
 
-        if (this.getSelectable() && (key === e.ENTER || key === e.SPACE)) {
+        if (this.getSelectable() && !this.isDisabled() && (key === e.ENTER || key === e.SPACE)) {
             // Space must not scroll the page.
             e.stopEvent();
             this.fireAvatarSelect();
@@ -410,7 +424,7 @@ Ext.define('NC.avatar.AvatarBase', {
     fireAvatarSelect: function () {
         var me = this;
 
-        if (me.getSelectable()) {
+        if (me.getSelectable() && !me.isDisabled()) {
             me.fireEvent('select', me);
         }
     },
