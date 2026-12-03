@@ -164,11 +164,28 @@ Ext.define('NC.timeline.TimelineBase', {
          * @cfg {Number} refreshInterval
          * Milliseconds between the updates of the dates (and groups) that depend on the time.
          */
-        refreshInterval: 60000
+        refreshInterval: 60000,
+
+        /**
+         * @cfg {String} accessibleLabel
+         * Name of the timeline for screen readers (it becomes a labelled region). Without it the
+         * timeline is an unnamed list.
+         */
+        accessibleLabel: null
+    },
+
+    updateAccessibleLabel: function () {
+        this.syncTimelineLabel();
     },
 
     applyStore: function (store) {
-        return store ? Ext.data.StoreManager.lookup(store) : null;
+        var found = store ? Ext.data.StoreManager.lookup(store) : null;
+
+        // A store made from a configuration belongs to the timeline; one that was passed in (or
+        // found by its `storeId`) belongs to whoever made it. Taken over by updateStore.
+        this.newOwnedTimelineStore = found && !store.isStore && !Ext.isString(store) ? found : null;
+
+        return found;
     },
 
     applyGroupBy: function (groupBy) {
@@ -195,11 +212,23 @@ Ext.define('NC.timeline.TimelineBase', {
         return Ext.isNumeric(interval) && +interval >= 1000 ? +interval : 60000;
     },
 
-    updateStore: function (store) {
-        var me = this;
+    updateStore: function (store, oldStore) {
+        var me = this,
+            owned = me.ownedTimelineStore;
 
         Ext.destroy(me.timelineStoreListeners);
         me.timelineStoreListeners = null;
+
+        me.ownedTimelineStore = me.newOwnedTimelineStore;
+        me.newOwnedTimelineStore = null;
+
+        // The selection belongs to the old store.
+        me.selectedRecord = null;
+
+        // The store that the timeline made and now replaces goes away with its listeners.
+        if (oldStore && oldStore === owned && !oldStore.destroyed) {
+            oldStore.destroy();
+        }
 
         if (store) {
             me.timelineStoreListeners = store.on({
@@ -304,7 +333,7 @@ Ext.define('NC.timeline.TimelineBase', {
             me.focusIndex = index;
         }
 
-        me.refreshTimeline();
+        me.showTimelineSelection();
     },
 
     /**
@@ -328,6 +357,7 @@ Ext.define('NC.timeline.TimelineBase', {
         root.addCls('nc-timeline-' + me.getAlign());
         root[me.getGroupBy() ? 'addCls' : 'removeCls']('nc-timeline-grouped');
         me.checkNarrow(root.getWidth());
+        me.syncTimelineLabel();
 
         if (html !== me.renderedHtml) {
             hadFocus = root.contains(Ext.Element.getActiveElement());
@@ -352,6 +382,84 @@ Ext.define('NC.timeline.TimelineBase', {
     },
 
     /**
+     * Shows the selection that changed (the selected item, `aria-current` and the item in the
+     * Tab order) without drawing the whole timeline again: with many items that is slow, and it
+     * would drop any text the user has selected.
+     * @protected
+     */
+    showTimelineSelection: function () {
+        var me = this,
+            store = me.getStore(),
+            selected = me.getSelection(),
+            index = selected && store ? store.indexOf(selected) : -1,
+            root, old, item, tab;
+
+        if (!me.timelineReady || !me.timelineDomReady || me.isDestroying || me.destroying ||
+                me.destroyed) {
+            return;
+        }
+
+        root = me.getTimelineRoot();
+        old = root.down('.nc-tl-selected');
+        item = index === -1 ? null : root.down('.nc-tl-item[data-index="' + index + '"]');
+
+        // The item is not drawn (the store has just changed): draw everything.
+        if (index !== -1 && !item) {
+            me.refreshTimeline();
+
+            return;
+        }
+
+        if (old) {
+            old.removeCls('nc-tl-selected');
+            // `undefined` removes the attribute.
+            old.set({ 'aria-current': undefined });
+        }
+
+        if (item) {
+            item.addCls('nc-tl-selected');
+            item.set({ 'aria-current': 'true' });
+
+            if (me.getSelectable()) {
+                tab = root.down('.nc-tl-item[tabindex="0"]');
+
+                if (tab && tab.dom !== item.dom) {
+                    tab.set({ tabindex: '-1' });
+                }
+
+                item.set({ tabindex: '0' });
+            }
+        }
+
+        // The DOM now shows what the markup says: the next draw finds nothing to change.
+        me.renderedHtml = me.getTimelineTpl().apply(me.getTimelineData());
+    },
+
+    // Gives the root its role and name (a region) when there is an `accessibleLabel`.
+    syncTimelineLabel: function () {
+        var me = this,
+            label = me.getAccessibleLabel(),
+            root;
+
+        if (!me.timelineReady || !me.timelineDomReady || me.isDestroying || me.destroying ||
+                me.destroyed) {
+            return;
+        }
+
+        root = me.getTimelineRoot();
+
+        if (label) {
+            root.set({ role: 'region', 'aria-label': label });
+            me.labelRole = true;
+        }
+        else if (me.labelRole) {
+            // `undefined` removes the attributes.
+            root.set({ role: undefined, 'aria-label': undefined });
+            me.labelRole = false;
+        }
+    },
+
+    /**
      * Listens to the events of the timeline and starts the task that updates the dates. Call once
      * the DOM exists.
      * @protected
@@ -370,13 +478,31 @@ Ext.define('NC.timeline.TimelineBase', {
             scope: me
         });
 
-        me.on('resize', 'onTimelineResize', me);
+        me.on({
+            resize: 'onTimelineResize',
+            show: 'onTimelineShow',
+            scope: me
+        });
 
         me.startTimelineTask();
     },
 
     onTimelineResize: function (timeline, width) {
-        this.checkNarrow(width);
+        var me = this,
+            wasHidden = !me.timelineWidth;
+
+        me.timelineWidth = width;
+        me.checkNarrow(width);
+
+        // It was hidden (width 0) and is shown now: the dates may be old.
+        if (wasHidden && width > 0) {
+            me.refreshTimeline();
+        }
+    },
+
+    // The task does not run its updates while the timeline is hidden: bring the dates up to date.
+    onTimelineShow: function () {
+        this.refreshTimeline();
     },
 
     // A narrow timeline is the left one, whatever `align` says.
@@ -458,9 +584,9 @@ Ext.define('NC.timeline.TimelineBase', {
 
         me.selectedRecord = record;
         me.focusIndex = index;
-        me.refreshTimeline();
+        me.showTimelineSelection();
 
-        // The item that was clicked was drawn again, and the keyboard needs the focus on it.
+        // The keyboard needs the focus on the item.
         me.focusItem(index);
         me.fireEvent('itemselect', me, record);
     },
@@ -716,6 +842,13 @@ Ext.define('NC.timeline.TimelineBase', {
         Ext.destroy(me.timelineStoreListeners);
         me.timelineStoreListeners = null;
         me.callParent();
+
+        // After the parent: nothing draws from the store any more.
+        if (me.ownedTimelineStore && !me.ownedTimelineStore.destroyed) {
+            me.ownedTimelineStore.destroy();
+        }
+
+        me.ownedTimelineStore = null;
     },
 
     /**

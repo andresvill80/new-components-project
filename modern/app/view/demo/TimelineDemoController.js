@@ -8,6 +8,8 @@ Ext.define('MyApp.view.demo.TimelineDemoController', {
     alias: 'controller.timelinedemo',
 
     requires: [
+        'Ext.data.Store',
+        'NC.timeline.Timeline',
         'MyApp.util.TimelineData',
         'MyApp.view.demo.EventLog'
     ],
@@ -51,6 +53,67 @@ Ext.define('MyApp.view.demo.TimelineDemoController', {
 
     onGroupMonth: function () {
         this.lookup('feed').setGroupBy('month');
+    },
+
+    onSwapMilestones: function () {
+        this.swapStore(MyApp.util.TimelineData.getMilestones(), 'milestones');
+    },
+
+    onSwapActivity: function () {
+        this.swapStore(MyApp.util.TimelineData.getActivity(), 'activity');
+    },
+
+    // A store made from a configuration: the timeline owns it and destroys the one it replaces.
+    swapStore: function (records, name) {
+        var timeline = this.lookup('swap'),
+            old = timeline.getStore();
+
+        timeline.setStore({
+            fields: MyApp.util.TimelineData.fields,
+            data: records,
+            sorters: [{ property: 'date', direction: 'DESC' }]
+        });
+        MyApp.view.demo.EventLog.log('setStore', [name, 'the old store is destroyed: ' + !!old.destroyed]);
+    },
+
+    // Two timelines that are never shown: one has a store of its own, one shares a store.
+    onTemporaryTimelines: function () {
+        var data = MyApp.util.TimelineData.getActivity(),
+            shared = Ext.create('Ext.data.Store', { fields: MyApp.util.TimelineData.fields, data: data }),
+            sharing = Ext.create('NC.timeline.Timeline', { store: shared }),
+            owning = Ext.create('NC.timeline.Timeline', {
+                store: { fields: MyApp.util.TimelineData.fields, data: data }
+            }),
+            own = owning.getStore();
+
+        sharing.destroy();
+        owning.destroy();
+
+        MyApp.view.demo.EventLog.log('temporary', [
+            'own store destroyed: ' + !!own.destroyed + ' (expected true)',
+            'shared store destroyed: ' + !!shared.destroyed + ' (expected false)'
+        ]);
+        shared.destroy();
+    },
+
+    // Selecting an item of 1000 changes that item only.
+    onSelectBig: function () {
+        var big = this.lookup('big'),
+            record = big.getStore().getAt(499),
+            t0, ms, el;
+
+        // native: Ext JS has no high resolution timer
+        t0 = window.performance.now();
+        big.setSelection(record);
+        ms = Math.round(window.performance.now() - t0);
+        MyApp.view.demo.EventLog.log('setSelection', ['item 500 of ' + big.getStore().getCount(), ms + ' ms']);
+
+        el = big.getTimelineRoot().down('.nc-tl-selected');
+
+        if (el) {
+            // native: the element has to be shown in a container that scrolls
+            el.dom.scrollIntoView({ block: 'center' });
+        }
     },
 
     onClearSelection: function () {

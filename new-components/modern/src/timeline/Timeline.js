@@ -22,6 +22,12 @@ Ext.define('NC.timeline.Timeline', {
     // The root can take the focus, so the focus can stay inside while the items are drawn again.
     tabIndex: -1,
 
+    config: {
+        // Modern components do not let the text be selected by default; the text of the events
+        // can be, as in Classic.
+        userSelectable: true
+    },
+
     initialize: function () {
         var me = this;
 

@@ -82,6 +82,7 @@ var Ext = {
         return object;
     },
     emptyFn: function () {},
+    undefer: function (id) { if (id) { clearTimeout(id); } },
     now: Date.now,
     raise: function (message) {
         throw new Error(typeof message === 'string' ? message : message.msg);
@@ -223,8 +224,19 @@ var Ext = {
                 },
                 formatContainsHourInfo: function (format) { return /[gGhHisu]/.test(format); },
                 format: function (date, format) {
-                    return format.replace(/[djmnYyHMFlD]/g, function (c) {
+                    // 'c' is ISO 8601 with the offset of the date (like Ext.Date's 'c').
+                    if (format === 'c') {
+                        var off = -date.getTimezoneOffset(),
+                            abs = Math.abs(off);
+
+                        return D.format(date, 'Y-m-dTH:i:s') + (off < 0 ? '-' : '+') +
+                            pad(Math.floor(abs / 60)) + ':' + pad(abs % 60);
+                    }
+
+                    return format.replace(/[djmnYyHMFlDis]/g, function (c) {
                         switch (c) {
+                            case 'i': return pad(date.getMinutes());
+                            case 's': return pad(date.getSeconds());
                             case 'd': return pad(date.getDate());
                             case 'j': return String(date.getDate());
                             case 'm': return pad(date.getMonth() + 1);
@@ -240,14 +252,36 @@ var Ext = {
                     });
                 },
                 parse: function (text, format) {
+                    var iso, offset, utc;
+
+                    // 'c': ISO 8601, with fractions of a second and a zone (Z or +hh:mm) or none (local).
+                    if (format === 'c') {
+                        iso = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/.exec(text);
+
+                        if (!iso) {
+                            return null;
+                        }
+
+                        if (!iso[7]) {
+                            return D.parse(iso[1] + '-' + iso[2] + '-' + iso[3] + ' ' + iso[4] + ':' +
+                                iso[5] + ':' + iso[6], 'Y-m-d H:i:s');
+                        }
+
+                        offset = iso[7] === 'Z' ? 0 : (iso[7].charAt(0) === '-' ? -1 : 1) *
+                            (+iso[7].substr(1, 2) * 60 + +iso[7].substr(-2));
+                        utc = Date.UTC(+iso[1], +iso[2] - 1, +iso[3], +iso[4], +iso[5], +iso[6]) - offset * 60000;
+
+                        return new Date(utc);
+                    }
+
                     var names = [],
-                        re = new RegExp('^' + format.replace(/[djmnYH]/g, function (c) {
+                        re = new RegExp('^' + format.replace(/[djmnYHis]/g, function (c) {
                             names.push(c);
 
                             return c === 'Y' ? '(\\d{4})' : (c === 'j' || c === 'n' ? '(\\d{1,2})' : '(\\d{2})');
                         }).replace(/([/.\- ])/g, '\\$1') + '$'),
                         match = re.exec(text),
-                        v = { Y: 1970, m: 1, d: 1, H: 0 },
+                        v = { Y: 1970, m: 1, d: 1, H: 0, i: 0, s: 0 },
                         date;
 
                     if (!match) {
@@ -257,7 +291,7 @@ var Ext = {
                     names.forEach(function (c, i) {
                         v[c === 'j' ? 'd' : (c === 'n' ? 'm' : c)] = +match[i + 1];
                     });
-                    date = new Date(v.Y, v.m - 1, v.d, v.H);
+                    date = new Date(v.Y, v.m - 1, v.d, v.H, v.i, v.s);
 
                     // Strict: 31/02 is not a date.
                     return date.getMonth() === v.m - 1 && date.getDate() === v.d ? date : null;

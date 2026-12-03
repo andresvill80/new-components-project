@@ -111,6 +111,28 @@ Ext.define('MyApp.util.TimelineData', {
         }];
     },
 
+    /** A lot of events, one an hour back from now, for the size and speed checks. */
+    getMany: function (count) {
+        var me = this,
+            statuses = ['success', 'info', 'warning', 'error', null],
+            people = ['Ana López', 'Juan Pérez', 'CI Bot', 'Sofía Ramírez'],
+            records = [],
+            i;
+
+        for (i = 0; i < count; i++) {
+            records.push({
+                date: me.minutesAgo(i * 60),
+                title: 'Event ' + (i + 1),
+                text: 'Generated event number ' + (i + 1) + '.',
+                person: people[i % people.length],
+                status: statuses[i % statuses.length],
+                icon: ''
+            });
+        }
+
+        return records;
+    },
+
     /** Milestones of a project: past and upcoming, in order. */
     getMilestones: function () {
         var me = this;

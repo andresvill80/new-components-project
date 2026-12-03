@@ -3,6 +3,11 @@
     margin-bottom: 16px;
 }
 
+// A timeline on a right to left page.
+.timeline-demo-rtl {
+    direction: rtl;
+}
+
 .timeline-demo-hint {
     margin: 0 0 12px;
     color: #5f6368;

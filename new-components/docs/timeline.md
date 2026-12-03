@@ -8,7 +8,7 @@ Class: `NC.timeline.Timeline` (`nc-timeline`). Helper: `NC.timeline.TimelineUtil
 
 | Config | Type | Default | Description |
 |---|---|---|---|
-| `store` | Store / Object / String | `null` | The events, in the order they are shown (sort the store by date). A store configuration or a `storeId` also work. |
+| `store` | Store / Object / String | `null` | The events, in the order they are shown (sort the store by date). A store configuration or a `storeId` also work. A store made from a configuration belongs to the timeline and is destroyed with it (or when `setStore()` replaces it); a store you pass in, or find by `storeId`, is never destroyed by the timeline. Replacing the store clears the selection. |
 | `dateField` | String | `'date'` | Field with the date: a `Date`, the milliseconds of a date, or text in the ISO 8601 form, `Y-m-d H:i:s` or `Y-m-d`. For another form use a model field of type `date`. |
 | `titleField` | String | `'title'` | Field with the title. |
 | `textField` | String | `'text'` | Field with the text. |
@@ -24,13 +24,15 @@ Class: `NC.timeline.Timeline` (`nc-timeline`). Helper: `NC.timeline.TimelineUtil
 | `selectable` | Boolean | `true` | The user can pick an item, with the pointer or the keyboard; the items are then in the Tab order. |
 | `narrowWidth` | Number | `480` | Below this width (px) the alternate layout is the left one. |
 | `refreshInterval` | Number | `60000` | Milliseconds between the updates of the dates and groups. |
+| `accessibleLabel` | String | `null` | Name of the timeline for screen readers: the timeline becomes a labelled region (`role="region"`, `aria-label`). Without it the timeline is an unnamed list. |
 
 ## Methods
 
 | Method | Description |
 |---|---|
 | `getSelection()` | The record that is selected, or `null`. |
-| `setSelection(record)` | Selects the item of a record (`null` clears it). It does not fire `itemselect`: only the user does. |
+| `setSelection(record)` | Selects the item of a record (`null` clears it). It does not fire `itemselect`: only the user does. Only the items that change are touched; the timeline is not drawn again. |
+| `setStore(store)` / `getStore()` | Replaces the store (see the `store` config). |
 | `refreshTimeline()` | Draws the timeline again (it is drawn when the store or a config changes). |
 
 ## Events
@@ -43,7 +45,7 @@ Class: `NC.timeline.Timeline` (`nc-timeline`). Helper: `NC.timeline.TimelineUtil
 
 - **Dates:** a date under 7 days old is "just now", "5 minutes ago", "3 hours ago" or "2 days ago" (days of the calendar). Older dates, and dates in the future, use `dateFormat`. With `relativeDates: false` all dates use it. The full date is the tooltip of a date.
 - **Groups:** `'day'` titles are "Today", "Yesterday" and a date such as "Monday, March 2" (with the year when it is not the current one); `'month'` titles are "March 2026". Names of days and months come from `Ext.Date`, so a locale override applies. An item without a date is in the group "No date".
-- **Updates:** the store is followed: adding, removing, editing, sorting and filtering records draw the timeline again. A task also draws it every `refreshInterval` ms while it is visible, so relative dates and "Today" stay right; the task stops when the timeline is destroyed.
+- **Updates:** the store is followed: adding, removing, editing, sorting and filtering records draw the timeline again. A task also draws it every `refreshInterval` ms while it is visible, so relative dates and "Today" stay right; the task stops when the timeline is destroyed. A timeline that was hidden is brought up to date as soon as it is shown again.
 - **Selection:** a click, or Enter or Space on a focused item, selects it. Up, Down, Home and End move between items. One item is in the Tab order (the selected one, or the first).
 - **Narrow:** below `narrowWidth` an `'alternate'` timeline uses the left layout.
 - **Encoding:** all text that comes from a record is HTML-encoded. The icon and the status become CSS classes, so they only keep letters, digits, hyphens and underscores.
@@ -90,17 +92,20 @@ Override these properties on the class or in a subclass: `statusLabels` of the t
 ## Styling
 
 - Variables in `sass/etc/all.scss`: `$nc-timeline-line-color`, `-line-width`, `-marker-size`, `-gap`, `-default-color`, `-success-color`, `-warning-color`, `-error-color`, `-info-color`, `-background`, `-card-background`, `-card-border-color`, `-color`, `-muted-color`, `-selected-background`, `-focus-color`.
+- Custom properties, for a dark page (the variable is the fallback), set on the timeline or any ancestor: `--nc-timeline-background`, `-color`, `-muted`, `-line`, `-card-background`, `-card-border`, `-selected-background`, `-focus`, `-default`, `-success`, `-warning`, `-error`, `-info`.
+- Right to left: the line, the markers, the card padding and the two sides of the alternate layout use logical CSS properties, so they swap on a right to left page (`direction: rtl`, or Ext's `x-rtl`).
 - Classes: `.nc-timeline`, `.nc-tl-group`, `.nc-tl-grouptitle`, `.nc-tl-item`, `.nc-tl-marker`, `.nc-tl-card`, `.nc-tl-selected`, `.nc-timeline-status-<status>`, `.nc-timeline-alternate`, `.nc-timeline-narrow`.
 
 ## Accessibility
 
+- With `accessibleLabel` the timeline is a named region.
 - Groups and items are nested lists, group titles are headings, and dates are `<time>` elements with a `datetime`.
 - The marker is decorative (`aria-hidden`). The status is also given as text for screen readers, so it is not only a color.
 - When `selectable`, the items are focusable, the selected one has `aria-current="true"`, and the focus ring is visible. Marker colors keep a 3:1 contrast against the page.
 
 ## Known limitations
 
-- The whole store is drawn (there is no virtualization): it is meant for feeds of up to a few hundred events.
+- The whole store is drawn (there is no virtualization): it is meant for feeds of up to a few hundred events (a change of the data draws all of them again; picking an item does not).
 - The person is shown as initials and a color only, with no picture.
 - The framework data view events (`selectionchange`, `itemtap`) do not exist: use `itemselect` and `getSelection()`.
 - The line is drawn over the whole list, so it also passes behind the group titles of the left layout; the alternate layout hides it behind them.

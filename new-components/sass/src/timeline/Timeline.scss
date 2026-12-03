@@ -8,13 +8,24 @@
 //           li.nc-tl-item               + nc-timeline-status-<status>, nc-tl-selected, nc-tl-odd
 //             span.nc-tl-marker         the dot (empty) or an icon
 //             div.nc-tl-card            .nc-tl-head (avatar, .nc-tl-heading, .nc-tl-date), .nc-tl-text
+//
+// Right to left: only logical properties are used (inset-inline-*, margin-inline-*, ...), so the
+// line, the markers and the sides of the alternate layout swap by themselves.
+//
+// The colors can be set at run time (a dark page) with custom properties, read where the timeline
+// is; the SASS variable is the fallback:
+//
+//   --nc-timeline-background, --nc-timeline-color, --nc-timeline-muted, --nc-timeline-line,
+//   --nc-timeline-card-background, --nc-timeline-card-border, --nc-timeline-selected-background,
+//   --nc-timeline-focus, --nc-timeline-default, --nc-timeline-success, --nc-timeline-warning,
+//   --nc-timeline-error, --nc-timeline-info
 
 .nc-timeline {
     display: block;
     box-sizing: border-box;
     padding: 8px;
-    background: $nc-timeline-background;
-    color: $nc-timeline-color;
+    background: var(--nc-timeline-background, #{$nc-timeline-background});
+    color: var(--nc-timeline-color, #{$nc-timeline-color});
 
     // The root takes the focus while the items are drawn again; it needs no ring.
     &:focus {
@@ -39,15 +50,16 @@
         position: absolute;
         top: 0;
         bottom: 0;
-        left: $nc-timeline-marker-size / 2 - $nc-timeline-line-width / 2;
+        inset-inline-start: $nc-timeline-marker-size / 2 - $nc-timeline-line-width / 2;
         width: $nc-timeline-line-width;
-        background: $nc-timeline-line-color;
+        background: var(--nc-timeline-line, #{$nc-timeline-line-color});
     }
 }
 
 .nc-tl-grouptitle {
     position: relative;
-    margin: 12px 0 8px ($nc-timeline-marker-size + $nc-timeline-gap);
+    margin: 12px 0 8px;
+    margin-inline-start: $nc-timeline-marker-size + $nc-timeline-gap;
     font-size: 14px;
     font-weight: 700;
 }
@@ -55,7 +67,8 @@
 .nc-tl-item {
     position: relative;
     box-sizing: border-box;
-    padding: 0 0 $nc-timeline-gap ($nc-timeline-marker-size + $nc-timeline-gap);
+    padding: 0 0 $nc-timeline-gap;
+    padding-inline-start: $nc-timeline-marker-size + $nc-timeline-gap;
 
     &:focus {
         outline: 0;
@@ -65,7 +78,7 @@
 .nc-tl-marker {
     position: absolute;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 1;
     display: flex;
     align-items: center;
@@ -73,9 +86,9 @@
     box-sizing: border-box;
     width: $nc-timeline-marker-size;
     height: $nc-timeline-marker-size;
-    border: 3px solid $nc-timeline-background;
+    border: 3px solid var(--nc-timeline-background, #{$nc-timeline-background});
     border-radius: 50%;
-    background: $nc-timeline-default-color;
+    background: var(--nc-timeline-default, #{$nc-timeline-default-color});
     color: #fff;
     font-size: 12px;
     line-height: 1;
@@ -83,34 +96,34 @@
     // A marker without an icon is a smaller dot.
     &:empty {
         top: 7px;
-        left: 7px;
+        inset-inline-start: 7px;
         width: $nc-timeline-marker-size - 14px;
         height: $nc-timeline-marker-size - 14px;
     }
 }
 
 .nc-timeline-status-success .nc-tl-marker {
-    background: $nc-timeline-success-color;
+    background: var(--nc-timeline-success, #{$nc-timeline-success-color});
 }
 
 .nc-timeline-status-warning .nc-tl-marker {
-    background: $nc-timeline-warning-color;
+    background: var(--nc-timeline-warning, #{$nc-timeline-warning-color});
 }
 
 .nc-timeline-status-error .nc-tl-marker {
-    background: $nc-timeline-error-color;
+    background: var(--nc-timeline-error, #{$nc-timeline-error-color});
 }
 
 .nc-timeline-status-info .nc-tl-marker {
-    background: $nc-timeline-info-color;
+    background: var(--nc-timeline-info, #{$nc-timeline-info-color});
 }
 
 .nc-tl-card {
     box-sizing: border-box;
     padding: 10px 12px;
-    border: 1px solid $nc-timeline-card-border-color;
+    border: 1px solid var(--nc-timeline-card-border, #{$nc-timeline-card-border-color});
     border-radius: $nc-radius;
-    background: $nc-timeline-card-background;
+    background: var(--nc-timeline-card-background, #{$nc-timeline-card-background});
     // Long words and addresses wrap instead of widening the card.
     overflow-wrap: anywhere;
     word-wrap: break-word;
@@ -120,18 +133,18 @@
     cursor: pointer;
 
     &:hover .nc-tl-card {
-        border-color: $nc-timeline-focus-color;
+        border-color: var(--nc-timeline-focus, #{$nc-timeline-focus-color});
     }
 
     &:focus .nc-tl-card {
-        outline: 2px solid $nc-timeline-focus-color;
+        outline: 2px solid var(--nc-timeline-focus, #{$nc-timeline-focus-color});
         outline-offset: 1px;
     }
 }
 
 .nc-tl-selected .nc-tl-card {
-    border-color: $nc-timeline-focus-color;
-    background: $nc-timeline-selected-background;
+    border-color: var(--nc-timeline-focus, #{$nc-timeline-focus-color});
+    background: var(--nc-timeline-selected-background, #{$nc-timeline-selected-background});
 }
 
 .nc-tl-head {
@@ -140,7 +153,7 @@
 
     .nc-avatar {
         flex: none;
-        margin-right: 8px;
+        margin-inline-end: 8px;
     }
 }
 
@@ -156,14 +169,14 @@
 }
 
 .nc-tl-person {
-    color: $nc-timeline-muted-color;
+    color: var(--nc-timeline-muted, #{$nc-timeline-muted-color});
     font-size: 12px;
 }
 
 .nc-tl-date {
     flex: none;
-    margin-left: 8px;
-    color: $nc-timeline-muted-color;
+    margin-inline-start: 8px;
+    color: var(--nc-timeline-muted, #{$nc-timeline-muted-color});
     font-size: 12px;
     white-space: nowrap;
 }
@@ -187,7 +200,7 @@
 
 .nc-tl-empty {
     padding: 24px;
-    color: $nc-timeline-muted-color;
+    color: var(--nc-timeline-muted, #{$nc-timeline-muted-color});
     text-align: center;
 }
 
@@ -195,8 +208,8 @@
 // narrow timeline keeps the left layout.
 .nc-timeline-alternate:not(.nc-timeline-narrow) {
     .nc-tl-groups:before {
-        left: 50%;
-        margin-left: -($nc-timeline-line-width / 2);
+        inset-inline-start: 50%;
+        margin-inline-start: -($nc-timeline-line-width / 2);
     }
 
     .nc-tl-grouptitle {
@@ -204,36 +217,36 @@
         margin: 12px auto 8px;
         padding: 2px 12px;
         // It hides the line behind it.
-        background: $nc-timeline-background;
+        background: var(--nc-timeline-background, #{$nc-timeline-background});
     }
 
     .nc-tl-item {
         width: 50%;
-        margin-left: 50%;
-        padding-left: $nc-timeline-marker-size / 2 + $nc-timeline-gap;
+        margin-inline-start: 50%;
+        padding-inline-start: $nc-timeline-marker-size / 2 + $nc-timeline-gap;
 
         .nc-tl-marker {
-            left: -($nc-timeline-marker-size / 2);
+            inset-inline-start: -($nc-timeline-marker-size / 2);
         }
 
         .nc-tl-marker:empty {
-            left: -($nc-timeline-marker-size / 2) + 7px;
+            inset-inline-start: -($nc-timeline-marker-size / 2) + 7px;
         }
     }
 
     .nc-tl-odd {
-        margin-left: 0;
-        padding-right: $nc-timeline-marker-size / 2 + $nc-timeline-gap;
-        padding-left: 0;
+        margin-inline-start: 0;
+        padding-inline-end: $nc-timeline-marker-size / 2 + $nc-timeline-gap;
+        padding-inline-start: 0;
 
         .nc-tl-marker {
-            right: -($nc-timeline-marker-size / 2);
-            left: auto;
+            inset-inline-end: -($nc-timeline-marker-size / 2);
+            inset-inline-start: auto;
         }
 
         .nc-tl-marker:empty {
-            right: -($nc-timeline-marker-size / 2) + 7px;
-            left: auto;
+            inset-inline-end: -($nc-timeline-marker-size / 2) + 7px;
+            inset-inline-start: auto;
         }
     }
 }
