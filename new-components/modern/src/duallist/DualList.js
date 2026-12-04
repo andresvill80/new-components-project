@@ -1,6 +1,6 @@
 /**
  * A field for the Modern toolkit with two lists: the items that are available and the items that
- * are selected. The user moves items between them with buttons, the keyboard, a double-tap or
+ * are selected. The user moves items between them with buttons, the keyboard, a double-click or
  * dragging, and can search each list, put the selected ones in order and limit how many there can
  * be.
  *
@@ -33,7 +33,8 @@ Ext.define('NC.duallist.DualList', {
     ],
 
     requires: [
-        'NC.duallist.SelectionManager'
+        'NC.duallist.SelectionManager',
+        'Ext.util.Format'
     ],
 
     cls: 'nc-duallist',
@@ -75,6 +76,15 @@ Ext.define('NC.duallist.DualList', {
 
     isDualReadOnly: function () {
         return !!this.getReadOnly();
+    },
+
+    getDualFieldLabel: function () {
+        return Ext.util.Format.stripTags(this.getLabel() || '');
+    },
+
+    updateLabel: function (label, oldLabel) {
+        this.callParent([label, oldLabel]);
+        this.syncDualNames();
     },
 
     // A value is an array of values; one that is the same as the current one is not a change.
@@ -129,7 +139,12 @@ Ext.define('NC.duallist.DualList', {
     },
 
     doDestroy: function () {
-        this.destroyDual();
-        this.callParent();
+        var me = this;
+
+        me.destroyDual();
+        me.callParent();
+
+        // After the parent: nothing draws from the store any more.
+        me.releaseDualStore();
     }
 });

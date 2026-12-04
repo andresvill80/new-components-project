@@ -9,6 +9,8 @@ Ext.define('MyApp.view.demo.DualListDemo', {
     requires: [
         'Ext.Button',
         'Ext.form.Panel',
+        'Ext.Toolbar',
+        'Ext.util.CSS',
         'NC.duallist.DualList',
 
         'MyApp.util.DualListData',
@@ -33,8 +35,138 @@ Ext.define('MyApp.view.demo.DualListDemo', {
             me.section('Locked items and a cancel: "Read records" is locked, "Administer users" ' +
                 'is refused by a listener', me.cancelDemo()),
             me.section('Inside a form', me.formDemo()),
-            me.section('Disabled and read only', me.locked())
+            me.section('Disabled and read only', me.locked()),
+            me.section('The store, the limit, 5000 items and a store that loads late', me.lifecycle()),
+            me.section('Right to left (the arrows swap sides)', me.themed('duallist-demo-rtl')),
+            me.section('Dark background (CSS custom properties)', me.themed('duallist-demo-dark'))
         ]);
+
+        // Colors on a dark page are set with CSS custom properties (see the docs).
+        Ext.util.CSS.createStyleSheet(
+            '.duallist-demo-dark { background: #202124; color: #e8eaed; --nc-dl-color: #e8eaed; ' +
+            '--nc-dl-background: #292a2d; --nc-dl-muted: #9aa0a6; --nc-dl-border: #5f6368; ' +
+            '--nc-dl-disabled: #80868b; --nc-dl-missing: #fdd663; --nc-dl-lock: #bdc1c6; ' +
+            '--nc-dl-hover: #3c4043; --nc-dl-selected: #394457; --nc-dl-focus: #8ab4f8; ' +
+            '--nc-dl-drop: #8ab4f8; --nc-dl-status: #f28b82; } ' +
+            '.duallist-demo-dark .x-label-text-el, .duallist-demo-dark .x-label-el ' +
+            '{ color: #e8eaed; }',
+            'duallist-demo-dark-style');
+    },
+
+    // Fields that show what happens to the store, the limit and a long or late list.
+    lifecycle: function () {
+        var me = this;
+
+        return [
+            me.hint('<code>setStore()</code> with a store made from a configuration destroys the one ' +
+                'it replaces; the temporary fields are never shown and the log says whether their own ' +
+                'store was destroyed and whether a shared one was left alone. The fields have an ' +
+                '<code>accessibleLabel</code>: a screen reader names the lists "Team members: ' +
+                'Available". The third field starts with 5 items and a limit of 3: the line under ' +
+                'the lists says so. The store of the fourth has the id 1 twice: it shows once.'),
+            {
+                xtype: 'toolbar',
+                items: [{
+                    text: 'setStore(roles)',
+                    handler: 'onSwapRoles'
+                }, {
+                    text: 'setStore(columns)',
+                    handler: 'onSwapColumns'
+                }, {
+                    text: 'Create and destroy temporary fields',
+                    handler: 'onTemporaryFields'
+                }, {
+                    text: 'setMaxSelections(2)',
+                    handler: 'onLowerMax'
+                }, {
+                    text: 'Select the first 2500 of 5000',
+                    handler: 'onSelectBig'
+                }, {
+                    text: 'Load the slow store (2 s)',
+                    handler: 'onLoadSlow'
+                }]
+            },
+            me.dual({
+                reference: 'swap',
+                label: 'Team members',
+                accessibleLabel: 'Team members',
+                store: me.store(MyApp.util.DualListData.getRoles()),
+                value: [1]
+            }),
+            me.dual({
+                reference: 'big',
+                label: '5000 items',
+                store: me.store(MyApp.util.DualListData.getMany(5000)),
+                searchable: true,
+                allowReorder: true,
+                allowDragDrop: true
+            }),
+            me.dual({
+                reference: 'limit',
+                label: 'Over the limit',
+                store: me.store(MyApp.util.DualListData.getRoles()),
+                maxSelections: 3,
+                value: [1, 2, 3, 4, 5]
+            }),
+            me.dual({
+                label: 'The same id twice in the store',
+                store: me.store([
+                    { id: 1, text: 'One' },
+                    { id: 1, text: 'One again' },
+                    { id: 2, text: 'Two' }
+                ]),
+                value: [2]
+            }),
+            me.hint('This field has the value "read, write" and a store that is empty until it loads ' +
+                '(so the values show as "Not in the list"). Click "Load the slow store": for 2 ' +
+                'seconds the values are muted and the available list says "Loading...", then the real ' +
+                'names appear. A second click loads it again.'),
+            me.dual({
+                reference: 'slow',
+                label: 'A store that loads late',
+                store: MyApp.util.DualListData.getSlowStoreConfig(MyApp.util.DualListData.getPermissions()),
+                value: ['read', 'write']
+            })
+        ];
+    },
+
+    // The same field on a right to left page, or on a dark background.
+    themed: function (userCls) {
+        var me = this,
+            rtl = userCls === 'duallist-demo-rtl';
+
+        return [{
+            xtype: 'container',
+            userCls: userCls,
+            padding: 12,
+            listeners: {
+                painted: {
+                    single: true,
+                    fn: function (container) {
+                        if (rtl) {
+                            container.element.set({ dir: 'rtl' });
+                        }
+                    }
+                }
+            },
+            items: [
+                me.dual({
+                    label: 'Permissions',
+                    store: me.store(MyApp.util.DualListData.getPermissions()),
+                    searchable: true,
+                    allowReorder: true,
+                    allowDragDrop: true,
+                    lockedValues: ['read'],
+                    value: ['read', 'write', 'nothing-here']
+                }),
+                me.dual({
+                    label: 'Disabled',
+                    store: me.store(MyApp.util.DualListData.getRoles()),
+                    disabled: true,
+                    value: [1, 2]
+                })
+            ]
+        }];
     },
 
     section: function (title, items) {

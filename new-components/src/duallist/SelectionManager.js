@@ -25,12 +25,20 @@ Ext.define('NC.duallist.SelectionManager', {
      * @return {Object[]}
      */
     normalize: function (values) {
-        var me = this,
+        var seen = {},
             result = [];
 
         Ext.Array.each(Ext.Array.from(values), function (value) {
-            if (value !== null && value !== undefined && value !== '' && !me.contains(result, value)) {
-                result.push(value);
+            var key;
+
+            if (value !== null && value !== undefined && value !== '') {
+                key = '$' + String(value);
+
+                // The prefix keeps a value such as "constructor" from clashing with Object.
+                if (seen[key] !== true) {
+                    seen[key] = true;
+                    result.push(value);
+                }
             }
         });
 
@@ -56,6 +64,32 @@ Ext.define('NC.duallist.SelectionManager', {
         });
 
         return index;
+    },
+
+    /**
+     * Makes a lookup object of a list of values, keyed by the value as text, so that a long list
+     * can be checked without scanning it for every item.
+     * @param {Object[]} values
+     * @return {Object} The lookup; ask it with {@link #has}.
+     */
+    toMap: function (values) {
+        var map = {};
+
+        Ext.Array.each(Ext.Array.from(values), function (value) {
+            map['$' + String(value)] = true;
+        });
+
+        return map;
+    },
+
+    /**
+     * Tells whether a lookup made by {@link #toMap} has a value.
+     * @param {Object} map
+     * @param {Object} value
+     * @return {Boolean}
+     */
+    has: function (map, value) {
+        return map['$' + String(value)] === true;
     },
 
     /**
@@ -93,8 +127,9 @@ Ext.define('NC.duallist.SelectionManager', {
      */
     add: function (selected, toAdd, max) {
         var me = this,
+            have = me.toMap(selected),
             fresh = Ext.Array.filter(me.normalize(toAdd), function (value) {
-                return !me.contains(selected, value);
+                return !me.has(have, value);
             }),
             room = max ? Math.max(0, max - selected.length) : fresh.length,
             added = fresh.slice(0, room);
@@ -114,11 +149,12 @@ Ext.define('NC.duallist.SelectionManager', {
      */
     remove: function (selected, toRemove) {
         var me = this,
+            gone = me.toMap(toRemove),
             removed = [];
 
         return {
             selected: Ext.Array.filter(selected, function (value) {
-                var found = me.contains(toRemove, value);
+                var found = me.has(gone, value);
 
                 if (found) {
                     removed.push(value);
@@ -141,8 +177,9 @@ Ext.define('NC.duallist.SelectionManager', {
     reorder: function (selected, values, action) {
         var me = this,
             result = selected.slice(),
+            wanted = me.toMap(values),
             isMoved = function (value) {
-                return me.contains(values, value);
+                return me.has(wanted, value);
             },
             moved = Ext.Array.filter(result, isMoved),
             others = Ext.Array.filter(result, function (value) {
@@ -195,17 +232,18 @@ Ext.define('NC.duallist.SelectionManager', {
     moveTo: function (selected, values, index) {
         var me = this,
             moved = me.normalize(values),
+            wanted = me.toMap(moved),
             before = 0,
             rest;
 
         Ext.Array.each(selected.slice(0, index), function (value) {
-            if (me.contains(moved, value)) {
+            if (me.has(wanted, value)) {
                 before++;
             }
         });
 
         rest = Ext.Array.filter(selected, function (value) {
-            return !me.contains(moved, value);
+            return !me.has(wanted, value);
         });
 
         Ext.Array.insert(rest, Math.max(0, index - before), moved);

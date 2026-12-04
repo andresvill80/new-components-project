@@ -3,6 +3,11 @@
     margin-bottom: 16px;
 }
 
+// A field on a right to left page: the direction comes from the dir attribute set in the demo.
+.duallist-demo-rtl {
+    direction: rtl;
+}
+
 .duallist-demo-hint {
     margin: 0 0 12px;
     color: #5f6368;

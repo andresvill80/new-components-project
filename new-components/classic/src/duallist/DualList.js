@@ -36,7 +36,8 @@ Ext.define('NC.duallist.DualList', {
     ],
 
     requires: [
-        'NC.duallist.SelectionManager'
+        'NC.duallist.SelectionManager',
+        'Ext.util.Format'
     ],
 
     /**
@@ -74,11 +75,38 @@ Ext.define('NC.duallist.DualList', {
         me.callParent();
 
         me.dualRoot = me.el.down('.nc-dl-root');
+        // The hidden input cannot carry these: the group does (the name is set by the mixin).
+        me.dualRoot.set({ 'aria-required': me.allowBlank ? undefined : 'true' });
         me.initDual();
     },
 
     getDualRoot: function () {
         return this.dualRoot;
+    },
+
+    getDualFieldLabel: function () {
+        return Ext.util.Format.stripTags(this.fieldLabel || '');
+    },
+
+    setFieldLabel: function (label) {
+        this.callParent([label]);
+        this.syncDualNames();
+    },
+
+    markInvalid: function (errors) {
+        this.callParent([errors]);
+
+        if (this.dualRoot) {
+            this.dualRoot.set({ 'aria-invalid': 'true' });
+        }
+    },
+
+    clearInvalid: function () {
+        this.callParent();
+
+        if (this.dualRoot) {
+            this.dualRoot.set({ 'aria-invalid': undefined });
+        }
     },
 
     isDualDisabled: function () {
@@ -164,7 +192,12 @@ Ext.define('NC.duallist.DualList', {
     },
 
     doDestroy: function () {
-        this.destroyDual();
-        this.callParent();
+        var me = this;
+
+        me.destroyDual();
+        me.callParent();
+
+        // After the parent: nothing draws from the store any more.
+        me.releaseDualStore();
     }
 });

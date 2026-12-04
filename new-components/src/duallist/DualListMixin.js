@@ -17,9 +17,10 @@
  *
  * The toolkit class must:
  *
- * - call {@link #initDual} once the element that receives the markup exists, and
- *   {@link #destroyDual} from `doDestroy`;
- * - implement {@link #getDualRoot}, {@link #isDualDisabled} and {@link #isDualReadOnly};
+ * - call {@link #initDual} once the element that receives the markup exists,
+ *   {@link #destroyDual} from `doDestroy` and {@link #releaseDualStore} after its `callParent()`;
+ * - implement {@link #getDualRoot}, {@link #isDualDisabled}, {@link #isDualReadOnly} and
+ *   {@link #getDualFieldLabel}, and call {@link #syncDualNames} when the label changes;
  * - keep the value in `dualValue` through {@link #applyDualValue}, and call
  *   {@link #refreshDualState} when the field is disabled, enabled or made read only.
  *
@@ -133,6 +134,44 @@ Ext.define('NC.duallist.DualListMixin', {
      */
     blankText: 'Select at least one item',
 
+    /**
+     * @property {Object} announceTexts
+     * What screen readers hear after a move (a hidden live region): `added` (`{0}` the item or
+     * `{1}` the title of the selected list), `removed` (`{0}` the item, `{1}` the title of the
+     * available list) and `moved` (`{0}` the item, `{1}` its position, `{2}` how many are selected).
+     */
+    announceTexts: {
+        added: '{0} added to {1}',
+        removed: '{0} removed from {1}',
+        moved: '{0}, position {1} of {2}'
+    },
+
+    /**
+     * @property {String} itemsText
+     * How several items are named in an announcement: `{0}` is how many.
+     */
+    itemsText: '{0} items',
+
+    /**
+     * @property {String} listLabel
+     * Accessible name of a list when the field has a label: `{0}` is the label and `{1}` the title
+     * of the list.
+     */
+    listLabel: '{0}: {1}',
+
+    /**
+     * @property {String} maxExceededText
+     * Message when the value has more items than `maxSelections`: `{0}` is how many are selected
+     * and `{1}` the maximum.
+     */
+    maxExceededText: '{0} selected: over the maximum of {1}',
+
+    /**
+     * @property {String} loadingText
+     * What the lists say while the store is loading.
+     */
+    loadingText: 'Loading...',
+
     config: {
         /**
          * @cfg {Ext.data.Store} store
@@ -212,7 +251,15 @@ Ext.define('NC.duallist.DualListMixin', {
          * @cfg {Number} listHeight
          * Height of each list, in pixels.
          */
-        listHeight: 240
+        listHeight: 240,
+
+        /**
+         * @cfg {String} accessibleLabel
+         * Name of the field for screen readers, used to name the two lists ("Permissions:
+         * Available"). Without it the label of the field (`fieldLabel` in Classic, `label` in
+         * Modern) is used, and without that the lists are only named by their titles.
+         */
+        accessibleLabel: null
     },
 
     applyLockedValues: function (values) {
@@ -220,11 +267,22 @@ Ext.define('NC.duallist.DualListMixin', {
     },
 
     updateLockedValues: function () {
+        this.invalidateDualItems();
         this.refreshDualLists();
     },
 
+    updateAccessibleLabel: function () {
+        this.syncDualNames();
+    },
+
     applyStore: function (store) {
-        return store ? Ext.data.StoreManager.lookup(store) : null;
+        var found = store ? Ext.data.StoreManager.lookup(store) : null;
+
+        // A store made from a configuration belongs to the field; one that was passed in (or found
+        // by its `storeId`) belongs to whoever made it. Taken over by updateStore.
+        this.newOwnedDualStore = found && !store.isStore && !Ext.isString(store) ? found : null;
+
+        return found;
     },
 
     applyMaxSelections: function (max) {
@@ -239,30 +297,44 @@ Ext.define('NC.duallist.DualListMixin', {
         return Ext.isNumeric(height) ? Math.max(80, Math.floor(+height)) : 240;
     },
 
-    updateStore: function (store) {
-        var me = this;
+    updateStore: function (store, oldStore) {
+        var me = this,
+            owned = me.ownedDualStore;
 
         Ext.destroy(me.dualStoreListeners);
         me.dualStoreListeners = null;
+
+        me.ownedDualStore = me.newOwnedDualStore;
+        me.newOwnedDualStore = null;
+
+        // The store that the field made and now replaces goes away with its listeners.
+        if (oldStore && oldStore === owned && !oldStore.destroyed) {
+            oldStore.destroy();
+        }
 
         if (store) {
             me.dualStoreListeners = store.on({
                 datachanged: 'onDualStoreChange',
                 update: 'onDualStoreChange',
                 refresh: 'onDualStoreChange',
+                beforeload: 'onDualStoreChange',
+                load: 'onDualStoreChange',
                 scope: me,
                 destroyable: true
             });
         }
 
+        me.invalidateDualItems();
         me.refreshDualLists();
     },
 
     updateDisplayField: function () {
+        this.invalidateDualItems();
         this.refreshDualLists();
     },
 
     updateValueField: function () {
+        this.invalidateDualItems();
         this.refreshDualLists();
     },
 
@@ -304,11 +376,10 @@ Ext.define('NC.duallist.DualListMixin', {
      */
     getSelectedRecords: function () {
         var me = this,
-            map = me.getDualRecordMap(),
             records = [];
 
         Ext.Array.each(me.getDualValue(), function (value) {
-            var record = map[String(value)];
+            var record = me.getDualRecord(value);
 
             if (record) {
                 records.push(record);
@@ -338,9 +409,21 @@ Ext.define('NC.duallist.DualListMixin', {
         var me = this;
 
         me.dualValue = NC.duallist.SelectionManager.normalize(value);
+        me.invalidateDualItems();
         me.refreshDualLists();
 
         return me.dualValue;
+    },
+
+    /**
+     * Forgets the items worked out for the lists: call when the value, the store, the fields or the
+     * locked values change. The lists keep them between draws, so a click does not go through the
+     * whole store again.
+     * @protected
+     */
+    invalidateDualItems: function () {
+        this.dualItemCache = {};
+        this.dualRecordMapCache = null;
     },
 
     /**
@@ -378,19 +461,69 @@ Ext.define('NC.duallist.DualListMixin', {
                 };
             }),
             buttons: Ext.Array.map(names, function (name) {
+                var order = name === 'top' || name === 'up' || name === 'down' || name === 'bottom';
+
                 return {
                     action: name,
                     text: me.buttonsText[name],
                     glyph: me.dualGlyphs[name],
-                    group: name === 'top' || name === 'up' || name === 'down' || name === 'bottom'
-                        ? ' nc-dl-btn-order' : ''
+                    group: order ? ' nc-dl-btn-order' : ' nc-dl-btn-move'
                 };
             })
         }));
 
+        me.dualLiveText = '';
+        me.dualOverShown = false;
         me.initDualDrag();
+        me.syncDualNames();
         me.refreshDualLists();
         me.refreshDualState();
+    },
+
+    /**
+     * Gives the lists (and the root, a group) their accessible names. Without a label the lists are
+     * named by their titles only.
+     * @protected
+     */
+    syncDualNames: function () {
+        var me = this,
+            root, name;
+
+        if (!me.dualReady || !me.dualFrameDone || me.isDestroying || me.destroying ||
+                me.destroyed) {
+            return;
+        }
+
+        root = me.getDualRoot();
+        name = me.getDualName();
+
+        root.set({ role: 'group', 'aria-label': name || undefined });
+
+        Ext.Array.each(['available', 'selected'], function (which) {
+            var list = me.getDualList(which),
+                title = which === 'available' ? me.getAvailableTitle() : me.getSelectedTitle();
+
+            if (!list) {
+                return;
+            }
+
+            // `undefined` removes an attribute.
+            list.set(name
+                ? { 'aria-label': Ext.String.format(me.listLabel, name, title), 'aria-labelledby': undefined }
+                : { 'aria-label': undefined, 'aria-labelledby': me.getId() + '-title-' + which });
+        });
+    },
+
+    /**
+     * Gets the name of the field for screen readers: `accessibleLabel`, or the label of the field.
+     * @return {String}
+     * @protected
+     */
+    getDualName: function () {
+        var me = this;
+
+        return me.getAccessibleLabel() || Ext.String.trim(Ext.valueFrom(me.getDualFieldLabel(), '')) ||
+            '';
     },
 
     /**
@@ -410,6 +543,28 @@ Ext.define('NC.duallist.DualListMixin', {
         });
 
         me.refreshDualButtons();
+        me.syncDualOverLimit();
+    },
+
+    /**
+     * Tells the user when the value has more items than `maxSelections` (for example `setValue`
+     * with a long array, or a lower limit): the field does not drop them, but it says so under the
+     * lists. A message of an action (a limit reached) is left alone.
+     * @private
+     */
+    syncDualOverLimit: function () {
+        var me = this,
+            max = me.getMaxSelections(),
+            count = me.getDualValue().length;
+
+        if (max && count > max) {
+            me.setDualStatus(Ext.String.format(me.maxExceededText, count, max));
+            me.dualOverShown = true;
+        }
+        else if (me.dualOverShown) {
+            me.dualOverShown = false;
+            me.setDualStatus('');
+        }
     },
 
     /**
@@ -432,12 +587,15 @@ Ext.define('NC.duallist.DualListMixin', {
         root[editable ? 'removeCls' : 'addCls']('nc-dl-locked');
         // A disabled field looks disabled; a read only one only cannot be changed.
         root[me.isDualDisabled() ? 'addCls' : 'removeCls']('nc-dl-disabled');
+        root.set({ 'aria-disabled': me.isDualDisabled() ? 'true' : undefined });
 
         Ext.Array.each(root.query('.nc-dl-search'), function (input) {
             Ext.fly(input).set({ disabled: me.isDualDisabled() ? 'disabled' : undefined });
         });
 
-        me.refreshDualButtons();
+        // A disabled field has no items in the Tab order (the markup says so), and one that is
+        // enabled again gets its item back.
+        me.refreshDualLists();
     },
 
     /**
@@ -455,6 +613,7 @@ Ext.define('NC.duallist.DualListMixin', {
         me.dualTerms = { available: '', selected: '' };
         me.dualTimers = {};
         me.dualHtml = {};
+        me.invalidateDualItems();
 
         me.mon(root, {
             click: 'onDualClick',
@@ -481,6 +640,8 @@ Ext.define('NC.duallist.DualListMixin', {
             Ext.undefer(timer);
         });
         Ext.undefer(me.dualRefreshTimer);
+        me.dualRefreshTimer = null;
+        me.stopDualScroll();
 
         me.destroyDualDrag();
 
@@ -488,8 +649,26 @@ Ext.define('NC.duallist.DualListMixin', {
         me.dualStoreListeners = null;
     },
 
+    /**
+     * Destroys the store that the field made from a configuration. Call from `doDestroy`, after
+     * `callParent()`: nothing draws from the store any more.
+     * @protected
+     */
+    releaseDualStore: function () {
+        var me = this;
+
+        if (me.ownedDualStore && !me.ownedDualStore.destroyed) {
+            me.ownedDualStore.destroy();
+        }
+
+        me.ownedDualStore = null;
+    },
+
     onDualStoreChange: function () {
         var me = this;
+
+        // What was worked out from the store is out of date now.
+        me.invalidateDualItems();
 
         // A store fires several events for one change; the lists are drawn once.
         if (!me.dualRefreshTimer) {
@@ -529,25 +708,97 @@ Ext.define('NC.duallist.DualListMixin', {
 
     onDualClick: function (e, target) {
         var me = this,
-            el = Ext.fly(target);
+            el = Ext.fly(target),
+            key;
+
+        // A disabled field does nothing, not even select.
+        if (me.isDualDisabled()) {
+            return;
+        }
 
         if (el.hasCls('nc-dl-btn')) {
-            if (me.isDualEditable()) {
+            // A button that is off keeps the focus (it is `aria-disabled`, not `disabled`), so it
+            // must ignore the click itself.
+            if (me.isDualEditable() && el.getAttribute('aria-disabled') !== 'true') {
                 me.runDualAction(el.getAttribute('data-action'));
             }
         }
         else if (el.hasCls('nc-dl-item')) {
-            me.selectDualItem(me.getDualListOf(target), el.getAttribute('data-key'), e);
+            // The key is read first: `Ext.fly` shares one object, and getDualListOf uses it too.
+            key = el.getAttribute('data-key');
+            me.selectDualItem(me.getDualListOf(target), key, e);
         }
     },
 
     // Double-click moves the item (or the selection that has it) to the other list.
     onDualDblClick: function (e, target) {
         var me = this,
-            el = Ext.fly(target);
+            el = Ext.fly(target),
+            key;
 
         if (el.hasCls('nc-dl-item') && me.isDualEditable()) {
-            me.moveDualFocused(me.getDualListOf(target), el.getAttribute('data-key'));
+            key = el.getAttribute('data-key');
+            me.moveDualFocused(me.getDualListOf(target), key);
+        }
+    },
+
+    /**
+     * Gets the text of the item of a value, for the announcements.
+     * @private
+     */
+    getDualTextOf: function (value) {
+        var record = this.getDualRecord(value);
+
+        return record ? String(Ext.valueFrom(record.get(this.getDisplayField()), '')) : String(value);
+    },
+
+    /**
+     * Tells screen readers what a move did, through the hidden live region.
+     * @param {String} kind `'added'`, `'removed'` or `'moved'`.
+     * @param {Object[]} values The values that moved.
+     * @private
+     */
+    announceDual: function (kind, values) {
+        var me = this,
+            texts = me.announceTexts,
+            what, text, position;
+
+        if (!values.length) {
+            return;
+        }
+
+        what = values.length === 1 ? me.getDualTextOf(values[0])
+            : Ext.String.format(me.itemsText, values.length);
+
+        if (kind === 'moved') {
+            position = NC.duallist.SelectionManager.indexOf(me.getDualValue(), values[0]) + 1;
+            text = Ext.String.format(texts.moved, what, position, me.getDualValue().length);
+        }
+        else {
+            text = Ext.String.format(texts[kind], what,
+                kind === 'added' ? me.getSelectedTitle() : me.getAvailableTitle());
+        }
+
+        me.setDualLive(text);
+    },
+
+    /**
+     * Puts a text in the live region. The same text twice in a row still gets read: it is made
+     * different by a trailing space.
+     * @param {String} text
+     * @private
+     */
+    setDualLive: function (text) {
+        var me = this,
+            live = me.getDualRoot().down('.nc-dl-live');
+
+        if (live) {
+            if (text && text === me.dualLiveText) {
+                text += ' ';
+            }
+
+            me.dualLiveText = text;
+            live.setHtml(Ext.String.htmlEncode(text));
         }
     },
 
@@ -591,13 +842,14 @@ Ext.define('NC.duallist.DualListMixin', {
             return;
         }
 
-        if (!el.hasCls('nc-dl-item')) {
+        if (!el.hasCls('nc-dl-item') || me.isDualDisabled()) {
             return;
         }
 
+        // The key first: `Ext.fly` shares one object, and getDualListOf uses it too.
+        keyName = el.getAttribute('data-key');
         which = me.getDualListOf(target);
         items = me.getDualItems(which).visible;
-        keyName = el.getAttribute('data-key');
         index = me.indexOfDualKey(items, keyName);
         shift = e.shiftKey;
 
@@ -727,18 +979,19 @@ Ext.define('NC.duallist.DualListMixin', {
             found = null;
 
         Ext.Array.each(list.query('.nc-dl-item'), function (node) {
+            // `Ext.fly` hands out one shared object: only the DOM node can be kept for later.
             var el = Ext.fly(node),
                 isIt = el.getAttribute('data-key') === key;
 
             el.set({ tabindex: isIt ? '0' : '-1' });
 
             if (isIt) {
-                found = el;
+                found = node;
             }
         });
 
         if (found) {
-            found.focus();
+            Ext.fly(found).focus();
         }
     },
 
@@ -750,11 +1003,11 @@ Ext.define('NC.duallist.DualListMixin', {
      */
     syncDualSelection: function (which) {
         var me = this,
-            selected = me.dualSel[which];
+            selected = NC.duallist.SelectionManager.toMap(me.dualSel[which]);
 
         Ext.Array.each(me.getDualList(which).query('.nc-dl-item'), function (node) {
             var el = Ext.fly(node),
-                on = Ext.Array.contains(selected, el.getAttribute('data-key'));
+                on = NC.duallist.SelectionManager.has(selected, el.getAttribute('data-key'));
 
             el.toggleCls('nc-dl-selected', on);
             el.set({ 'aria-selected': on ? 'true' : 'false' });
@@ -919,6 +1172,7 @@ Ext.define('NC.duallist.DualListMixin', {
 
         me.setValue(NC.duallist.SelectionManager.reorder(me.getDualValue(), values, action));
         me.focusDualItem('selected', keys[0]);
+        me.announceDual('moved', values);
     },
 
     /**
@@ -931,10 +1185,9 @@ Ext.define('NC.duallist.DualListMixin', {
      */
     requestDualChange: function (value, added, removed) {
         var me = this,
-            map = me.getDualRecordMap(),
             toRecords = function (values) {
                 return Ext.Array.clean(Ext.Array.map(values, function (item) {
-                    return map[String(item)];
+                    return me.getDualRecord(item);
                 }));
             };
 
@@ -943,6 +1196,7 @@ Ext.define('NC.duallist.DualListMixin', {
         }
 
         me.setValue(value);
+        me.announceDual(added.length ? 'added' : 'removed', added.length ? added : removed);
 
         return true;
     },
@@ -952,12 +1206,10 @@ Ext.define('NC.duallist.DualListMixin', {
      * @private
      */
     getDualValuesOf: function (which, keys) {
-        var items = this.getDualItems(which).all;
+        var byKey = this.getDualItems(which).byKey;
 
         return Ext.Array.clean(Ext.Array.map(keys, function (key) {
-            var item = Ext.Array.findBy(items, function (candidate) {
-                return candidate.key === key;
-            });
+            var item = byKey['$' + key];
 
             return item ? item.value : null;
         }));
@@ -993,20 +1245,45 @@ Ext.define('NC.duallist.DualListMixin', {
         var me = this,
             store = me.getStore(),
             field = me.getValueField(),
+            map = me.dualRecordMapCache;
+
+        if (!map) {
             map = {};
 
-        if (store) {
-            store.each(function (record) {
-                var key = String(record.get(field));
+            if (store) {
+                store.each(function (record) {
+                    var key = '$' + String(record.get(field));
 
-                // The first record of a value wins.
-                if (!map.hasOwnProperty(key)) {
-                    map[key] = record;
-                }
-            });
+                    // The first record of a value wins.
+                    if (!map[key]) {
+                        map[key] = record;
+                    }
+                });
+            }
+
+            me.dualRecordMapCache = map;
         }
 
         return map;
+    },
+
+    /**
+     * Gets the record of a value, from the map of {@link #getDualRecordMap}.
+     * @private
+     */
+    getDualRecord: function (value) {
+        return this.getDualRecordMap()['$' + String(value)];
+    },
+
+    /**
+     * Tells whether the store has not given its records yet (it is loading, or about to).
+     * @return {Boolean}
+     * @private
+     */
+    isDualPending: function () {
+        var store = this.getStore();
+
+        return !!store && !!store.hasPendingLoad && store.hasPendingLoad();
     },
 
     /**
@@ -1019,51 +1296,76 @@ Ext.define('NC.duallist.DualListMixin', {
     getDualItems: function (which) {
         var me = this,
             sm = NC.duallist.SelectionManager,
-            store = me.getStore(),
-            textField = me.getDisplayField(),
-            valueField = me.getValueField(),
-            selected = me.getDualValue(),
-            locked = me.getLockedValues() || [],
-            map = me.getDualRecordMap(),
+            cache = me.dualItemCache,
             term = Ext.String.trim(me.dualTerms[which] || ''),
+            entry = cache[which],
+            store, textField, valueField, selected, locked, pending, seen, all, byKey;
+
+        if (!entry) {
+            store = me.getStore();
+            textField = me.getDisplayField();
+            valueField = me.getValueField();
+            selected = sm.toMap(me.getDualValue());
+            locked = sm.toMap(me.getLockedValues());
+            pending = me.isDualPending();
+            seen = {};
             all = [];
+            byKey = {};
 
-        if (which === 'available') {
-            if (store) {
-                store.each(function (record) {
-                    var value = record.get(valueField);
+            if (which === 'available') {
+                if (store) {
+                    store.each(function (record) {
+                        var value = record.get(valueField),
+                            key = String(value);
 
-                    if (!sm.contains(selected, value)) {
-                        all.push({
-                            key: String(value),
-                            value: value,
-                            text: String(Ext.valueFrom(record.get(textField), '')),
-                            missing: false
-                        });
-                    }
+                        // A value that is selected is on the other list; a value that the store
+                        // has twice is shown once (the first record wins, as for the other list).
+                        if (!sm.has(selected, value) && seen['$' + key] !== true) {
+                            seen['$' + key] = true;
+                            all.push({
+                                key: key,
+                                value: value,
+                                text: String(Ext.valueFrom(record.get(textField), '')),
+                                missing: false
+                            });
+                        }
+                    });
+                }
+            }
+            else {
+                Ext.Array.each(me.getDualValue(), function (value) {
+                    var record = me.getDualRecord(value);
+
+                    all.push({
+                        key: String(value),
+                        value: value,
+                        text: record ? String(Ext.valueFrom(record.get(textField), '')) : String(value),
+                        // Not "missing" while the store is still on its way.
+                        missing: !record && !pending,
+                        pending: !record && pending,
+                        locked: sm.has(locked, value)
+                    });
                 });
             }
-        }
-        else {
-            Ext.Array.each(selected, function (value) {
-                var record = map[String(value)];
 
-                all.push({
-                    key: String(value),
-                    value: value,
-                    text: record ? String(Ext.valueFrom(record.get(textField), '')) : String(value),
-                    missing: !record,
-                    locked: sm.contains(locked, value)
-                });
+            Ext.Array.each(all, function (item) {
+                item.lower = item.text.toLowerCase();
+                byKey['$' + item.key] = item;
             });
+
+            entry = cache[which] = { all: all, byKey: byKey, term: null };
         }
 
-        return {
-            all: all,
-            visible: Ext.Array.filter(all, function (item) {
-                return sm.matches(item.text, term);
-            })
-        };
+        // What the search shows is worked out again only when the search changes.
+        if (entry.term !== term) {
+            entry.term = term;
+            entry.visible = term ? Ext.Array.filter(entry.all, function (item) {
+                return item.lower.indexOf(term.toLowerCase()) !== -1;
+            }) : entry.all;
+            entry.visibleKeys = sm.toMap(Ext.Array.pluck(entry.visible, 'key'));
+        }
+
+        return entry;
     },
 
     /**
@@ -1073,53 +1375,72 @@ Ext.define('NC.duallist.DualListMixin', {
      */
     drawDualList: function (which) {
         var me = this,
+            sm = NC.duallist.SelectionManager,
             root = me.getDualRoot(),
             list = me.getDualList(which),
-            items, keys, hasFocus, focusKey, filtered, html, count;
+            pending = me.isDualPending(),
+            disabled = me.isDualDisabled(),
+            items, hasFocus, focusKey, filtered, html, count, chosen, emptyText;
 
         if (!list) {
             return;
         }
 
         items = me.getDualItems(which);
-        keys = Ext.Array.pluck(items.visible, 'key');
         hasFocus = list.contains(Ext.Element.getActiveElement());
         focusKey = me.dualFocus[which];
         filtered = me.isDualFiltered(which);
 
         // The selection only has items that are still there.
         me.dualSel[which] = Ext.Array.filter(me.dualSel[which], function (key) {
-            return Ext.Array.contains(keys, key);
+            return sm.has(items.visibleKeys, key);
         });
+        chosen = sm.toMap(me.dualSel[which]);
 
-        if (!Ext.Array.contains(keys, focusKey)) {
-            focusKey = keys[0];
+        if (!sm.has(items.visibleKeys, focusKey)) {
+            focusKey = items.visible.length ? items.visible[0].key : undefined;
             me.dualFocus[which] = focusKey;
         }
 
+        if (filtered && items.all.length) {
+            emptyText = me.emptyTexts.noMatch;
+        }
+        else if (pending && !items.all.length) {
+            emptyText = me.loadingText;
+        }
+        else {
+            emptyText = me.emptyTexts[which];
+        }
+
+        list.set({ 'aria-busy': pending ? 'true' : undefined });
+
         html = me.getDualListTpl().apply({
             items: Ext.Array.map(items.visible, function (item) {
+                var on = sm.has(chosen, item.key);
+
                 return {
                     key: item.key,
                     text: item.text,
-                    selected: Ext.Array.contains(me.dualSel[which], item.key),
-                    tab: item.key === focusKey ? 0 : -1,
-                    cls: (Ext.Array.contains(me.dualSel[which], item.key) ? ' nc-dl-selected' : '') +
+                    selected: on,
+                    // A disabled field has no stop in the Tab order.
+                    tab: !disabled && item.key === focusKey ? 0 : -1,
+                    cls: (on ? ' nc-dl-selected' : '') +
                         (item.missing ? ' nc-dl-missing' : '') +
+                        (item.pending ? ' nc-dl-pending' : '') +
                         (item.locked ? ' nc-dl-item-locked' : ''),
                     title: item.locked ? me.lockedTitle : (item.missing ? me.missingText : ''),
                     locked: !!item.locked
                 };
             }),
             lockedLabel: me.lockedLabel,
-            emptyText: filtered && items.all.length ? me.emptyTexts.noMatch : me.emptyTexts[which]
+            emptyText: emptyText
         });
 
         if (html !== me.dualHtml[which]) {
             list.setHtml(html);
             me.dualHtml[which] = html;
 
-            if (hasFocus) {
+            if (hasFocus && !disabled) {
                 if (focusKey !== undefined) {
                     me.focusDualItem(which, focusKey);
                 }
@@ -1145,6 +1466,7 @@ Ext.define('NC.duallist.DualListMixin', {
     refreshDualButtons: function () {
         var me = this,
             editable = me.isDualEditable(),
+            disabled = me.isDualDisabled(),
             availableVisible = me.getDualItems('available').visible.length,
             selectedVisible = me.getDualItems('selected').visible.length,
             availableSel = me.dualSel.available.length,
@@ -1172,7 +1494,12 @@ Ext.define('NC.duallist.DualListMixin', {
                 on = on && selectedSel > 0 && !filtered;
             }
 
-            el.set({ disabled: on ? undefined : 'disabled' });
+            // A button that is off but could be pressed a moment ago keeps the focus: it is only
+            // `aria-disabled`. A disabled field takes the buttons out of the Tab order for good.
+            el.set({
+                disabled: disabled ? 'disabled' : undefined,
+                'aria-disabled': on ? undefined : 'true'
+            });
         });
     },
 
@@ -1222,10 +1549,12 @@ Ext.define('NC.duallist.DualListMixin', {
                     },
                     dragend: function () {
                         me.dualDrag = null;
+                        me.stopDualScroll();
                         me.clearDualDropMarker();
                     },
                     dragcancel: function () {
                         me.dualDrag = null;
+                        me.stopDualScroll();
                         me.clearDualDropMarker();
                     }
                 }
@@ -1239,9 +1568,11 @@ Ext.define('NC.duallist.DualListMixin', {
                         me.onDualDragMove(which, info);
                     },
                     dragleave: function () {
+                        me.stopDualScroll();
                         me.clearDualDropMarker();
                     },
                     drop: function (target, info) {
+                        me.stopDualScroll();
                         me.onDualDrop(which, info);
                     }
                 }
@@ -1252,6 +1583,7 @@ Ext.define('NC.duallist.DualListMixin', {
     destroyDualDrag: function () {
         var me = this;
 
+        me.stopDualScroll();
         Ext.destroy(me.dualSources, me.dualTargets);
         me.dualSources = me.dualTargets = null;
         me.dualDrag = null;
@@ -1312,13 +1644,71 @@ Ext.define('NC.duallist.DualListMixin', {
         return index;
     },
 
-    onDualDragMove: function (which, info) {
+    // A long list scrolls while the pointer is near its top or bottom edge, so an item can be
+    // dropped anywhere in it.
+    startDualScroll: function (which, info) {
+        var me = this,
+            list = me.getDualList(which),
+            y = info.cursor.current.y,
+            top = list.getY(),
+            edge = 28,
+            step = 0;
+
+        if (y < top + edge) {
+            step = -Math.ceil((top + edge - y) / 3);
+        }
+        else if (y > top + list.getHeight() - edge) {
+            step = Math.ceil((y - (top + list.getHeight() - edge)) / 3);
+        }
+
+        if (!step) {
+            me.stopDualScroll();
+
+            return;
+        }
+
+        me.dualScroll = { which: which, step: Math.max(-14, Math.min(14, step)), info: info };
+
+        if (!me.dualScrollTimer) {
+            me.dualScrollTimer = Ext.interval(function () {
+                var spec = me.dualScroll,
+                    target = spec && me.getDualList(spec.which);
+
+                if (!target || me.destroyed) {
+                    me.stopDualScroll();
+
+                    return;
+                }
+
+                target.setScrollTop(target.getScrollTop() + spec.step);
+                // The items moved under the pointer: the drop line moves with them.
+                me.onDualDragMove(spec.which, spec.info, true);
+            }, 40);
+        }
+    },
+
+    stopDualScroll: function () {
+        var me = this;
+
+        if (me.dualScrollTimer) {
+            Ext.uninterval(me.dualScrollTimer);
+        }
+
+        me.dualScrollTimer = null;
+        me.dualScroll = null;
+    },
+
+    onDualDragMove: function (which, info, fromScroll) {
         var me = this,
             drag = me.dualDrag,
             list = me.getDualList(which),
             nodes, index;
 
         me.clearDualDropMarker();
+
+        if (!fromScroll) {
+            me.startDualScroll(which, info);
+        }
 
         if (!drag) {
             return;
@@ -1384,6 +1774,7 @@ Ext.define('NC.duallist.DualListMixin', {
         }
         else if (me.canDualReorderByDrop() && index !== null) {
             me.setValue(NC.duallist.SelectionManager.moveTo(me.getDualValue(), values, index));
+            me.announceDual('moved', values);
         }
     },
 
@@ -1452,7 +1843,10 @@ Ext.define('NC.duallist.DualListMixin', {
                         '</tpl>',
                     '</tpl>',
                 '</div>',
-                '<div class="nc-dl-status" role="status" aria-live="polite"></div>'
+                '<div class="nc-dl-status" role="status" aria-live="polite"></div>',
+                // What a move did, for screen readers only.
+                '<div class="nc-dl-sr nc-dl-live" role="status" aria-live="polite" ',
+                    'aria-atomic="true"></div>'
             ));
         },
 
@@ -1497,5 +1891,13 @@ Ext.define('NC.duallist.DualListMixin', {
      * @abstract
      * @protected
      */
-    isDualReadOnly: Ext.emptyFn
+    isDualReadOnly: Ext.emptyFn,
+
+    /**
+     * Gets the label of the field as text (`fieldLabel` in Classic, `label` in Modern).
+     * @return {String}
+     * @abstract
+     * @protected
+     */
+    getDualFieldLabel: Ext.emptyFn
 });
